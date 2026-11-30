@@ -1,5 +1,5 @@
 /**
- * A ARTE DA CAMPANHA, enviada antes da mensagem da IA.
+ * A ARTE DA CAMPANHA, enviada logo DEPOIS da mensagem da IA, e só se ela saiu.
  *
  * A campanha guarda a imagem UMA vez em `{org}/campanhas/…` (bucket
  * `whatsapp-media`). O handler de envio só aceita mídia sob `{org}/{conversa}/` —
@@ -48,6 +48,32 @@ export function caminhoNaConversa(tenantId: string, conversationId: string, imag
 }
 
 export type DesfechoDaImagem = 'enviada' | 'ja_enviada' | 'pulada';
+
+/**
+ * A mensagem da IA DESTE job saiu? A arte só vai depois dela.
+ *
+ * ⚠️ A ORDEM ERA A INVERSA, e o custo foi medido em produção (28–30/11/2026):
+ * com a chave da IA sem crédito, o turno falhava DEPOIS de a arte sair, e 19
+ * pacientes receberam só a foto, sem texto nenhum — campanha que parece
+ * engano. O mesmo com o turno adiado pela janela anti-ban (4 na quinta à
+ * noite). Agora a arte depende do texto: IA fora, horário fora ou veto da
+ * cadeia de envio = nada sai, e a fila tenta o job inteiro de novo.
+ *
+ * O registro do envio (`send_ledger`) é por job: `accepted`/`queued` em
+ * qualquer posição que não seja a da própria arte quer dizer que o texto saiu.
+ */
+export async function textoDaIaSaiuNoJob(
+  db: { query: (sql: string, params: unknown[]) => Promise<{ rows: unknown[] }> },
+  jobId: string,
+): Promise<boolean> {
+  const { rows } = await db.query(
+    `select 1 from send_ledger
+      where job_id = $1 and seq <> $2 and status in ('accepted', 'queued')
+      limit 1`,
+    [jobId, SEQ_DA_IMAGEM],
+  );
+  return rows.length > 0;
+}
 
 export async function enviarImagemDaCampanha(
   deps: DepsDaImagem,

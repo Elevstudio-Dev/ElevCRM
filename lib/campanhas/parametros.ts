@@ -39,6 +39,7 @@ export type CampanhaParams = z.infer<typeof campanhaParamsSchema>;
 export const previaDaCampanhaSchema = z.strictObject({
   etiquetas: etiquetasSchema,
   ritmo: ritmoDaCampanhaSchema.optional(),
+  canal_id: z.string().uuid().optional(),
 });
 
 export const criarCampanhaSchema = z.strictObject({

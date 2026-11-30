@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   RITMO_PADRAO,
+  ajustarAJanela,
   contarPorDia,
   instanteLocal,
   intervaloAntesDe,
@@ -81,6 +82,36 @@ describe("planejarHorarios", () => {
       const m = intervaloAntesDe("x", i, RITMO_PADRAO);
       expect(m).toBeGreaterThanOrEqual(RITMO_PADRAO.min_minutos);
       expect(m).toBeLessThanOrEqual(RITMO_PADRAO.max_minutos);
+    }
+  });
+});
+
+describe("ajustarAJanela", () => {
+  it("recorta o fim pela janela do número (o caso das 19h–20h de 26/11)", () => {
+    const r = ajustarAJanela({ ...RITMO_PADRAO, hora_inicio: 9, hora_fim: 20 }, { inicio: 8, fim: 19, domingo: false });
+    expect(r?.ritmo.hora_fim).toBe(19);
+    expect(r?.ritmo.hora_inicio).toBe(9);
+    expect(r?.ajustado).toBe(true);
+  });
+
+  it("tira o domingo quando o número não envia no domingo", () => {
+    const r = ajustarAJanela({ ...RITMO_PADRAO, dias: [0, 1, 2] }, { inicio: 7, fim: 22, domingo: false });
+    expect(r?.ritmo.dias).toEqual([1, 2]);
+  });
+
+  it("dentro da janela não mexe; sem horário em comum devolve null", () => {
+    expect(ajustarAJanela(RITMO_PADRAO, { inicio: 7, fim: 22, domingo: true })?.ajustado).toBe(false);
+    expect(ajustarAJanela({ ...RITMO_PADRAO, hora_inicio: 20, hora_fim: 22 }, { inicio: 8, fim: 19, domingo: false })).toBeNull();
+    expect(ajustarAJanela({ ...RITMO_PADRAO, dias: [0] }, { inicio: 8, fim: 19, domingo: false })).toBeNull();
+  });
+
+  it("nenhum envio planejado com o ritmo ajustado cai fora da janela", () => {
+    const r = ajustarAJanela({ ...RITMO_PADRAO, hora_fim: 20, por_dia: 60 }, { inicio: 8, fim: 19, domingo: false })!;
+    const horarios = planejarHorarios(instanteLocal(2026, 11, 26, 17, 0, SP), 120, r.ritmo, SP, "x");
+    for (const h of horarios) {
+      const p = partesLocais(h, SP);
+      expect(p.hora).toBeLessThan(19);
+      expect(p.diaDaSemana).not.toBe(0);
     }
   });
 });

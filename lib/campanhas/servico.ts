@@ -32,7 +32,9 @@ import type { FlowGraph } from "@/lib/followup/graph-schema";
 import { validateFlowForPublish } from "@/lib/followup/validate-publish";
 import { FUSO_PADRAO, fusoValido } from "@/lib/tempo/fusos";
 
-import { contarPorDia, planejarHorarios, type RitmoDaCampanha } from "./horarios";
+import { PACING_DEFAULTS } from "@/lib/agent-engine/pacing/defaults";
+
+import { ajustarAJanela, contarPorDia, planejarHorarios, type JanelaDoCanal, type RitmoDaCampanha } from "./horarios";
 import { STATUS_DE_CANAL_PARADO, campanhaParamsSchema, type ImagemDaCampanha, type CampanhaParams, type CriarCampanha, type EstadoDaCampanha } from "./parametros";
 import { montarPublico, type ContatoCandidato, type MotivoDeFora } from "./publico";
 import {
@@ -91,6 +93,35 @@ async function canalAceitaTextoLivre(
   const provider = (data as { provider?: string } | null)?.provider;
   if (!provider) return false;
   return capabilitiesOf(provider as ChannelProvider).freeformOutsideWindow;
+}
+
+/** A janela anti-ban do número (a mesma que o worker usa para adiar o turno). */
+export async function janelaDoCanal(
+  admin: SupabaseClient,
+  organizationId: string,
+  canalId: string,
+): Promise<JanelaDoCanal> {
+  const { data, error } = await admin
+    .from("channel_knobs")
+    .select("window_start_hour, window_end_hour, allow_sunday")
+    .eq("organization_id", organizationId)
+    .eq("channel_session_id", canalId)
+    .maybeSingle();
+  falha(error);
+  const k = data as { window_start_hour: number | null; window_end_hour: number | null; allow_sunday: boolean | null } | null;
+  return {
+    inicio: k?.window_start_hour ?? PACING_DEFAULTS.windowStartHour,
+    fim: k?.window_end_hour ?? PACING_DEFAULTS.windowEndHour,
+    domingo: k?.allow_sunday ?? PACING_DEFAULTS.allowSunday,
+  };
+}
+
+function semHorarioEmComum(j: JanelaDoCanal): ErroDeCampanha {
+  return new ErroDeCampanha(
+    "fora_da_janela",
+    `O horário escolhido não cruza com o horário em que este número envia (${j.inicio}h às ${j.fim}h${j.domingo ? "" : ", sem domingo"}). Ajuste o horário da campanha.`,
+    422,
+  );
 }
 
 export const BUCKET_DA_IMAGEM = "whatsapp-media";
@@ -178,6 +209,9 @@ export interface PreviaDaCampanha {
   /** Hora prevista do primeiro e do último envio, com o ritmo pedido. */
   primeiro_envio: string | null;
   ultimo_envio: string | null;
+  /** A janela do número (quando ele foi informado) e se o ritmo pedido teve de ser recortado por ela. */
+  janela_do_numero: JanelaDoCanal | null;
+  ritmo_ajustado: boolean;
 }
 
 async function publicoFinal(
@@ -199,12 +233,17 @@ export async function previaDaCampanha(
   admin: SupabaseClient,
   organizationId: string,
   etiquetas: readonly string[],
-  ritmo: RitmoDaCampanha | undefined,
+  ritmoPedido: RitmoDaCampanha | undefined,
   agora: Date,
+  canalId?: string,
 ): Promise<PreviaDaCampanha> {
   const publico = await publicoFinal(admin, organizationId, etiquetas);
   let primeiro: string | null = null;
   let ultimo: string | null = null;
+  const janela = canalId ? await janelaDoCanal(admin, organizationId, canalId) : null;
+  const ajuste = ritmoPedido && janela ? ajustarAJanela(ritmoPedido, janela) : null;
+  if (ritmoPedido && janela && !ajuste) throw semHorarioEmComum(janela);
+  const ritmo = ajuste?.ritmo ?? ritmoPedido;
   if (ritmo && publico.recebem.length > 0) {
     const fuso = await fusoDaOrganizacao(admin, organizationId);
     const horarios = planejarHorarios(agora, publico.recebem.length, ritmo, fuso, "previa");
@@ -217,6 +256,8 @@ export async function previaDaCampanha(
     fora: publico.fora,
     primeiro_envio: primeiro,
     ultimo_envio: ultimo,
+    janela_do_numero: janela,
+    ritmo_ajustado: ajuste?.ajustado ?? false,
   };
 }
 
@@ -326,6 +367,11 @@ export async function criarCampanha(
     );
   }
 
+  const janela = await janelaDoCanal(admin, organizationId, pedido.canal_id);
+  const ajuste = ajustarAJanela(pedido.ritmo, janela);
+  if (!ajuste) throw semHorarioEmComum(janela);
+  const ritmo = ajuste.ritmo;
+
   const publico = await publicoFinal(admin, organizationId, pedido.etiquetas);
   if (publico.recebem.length === 0) {
     throw new ErroDeCampanha("publico_vazio", "Nenhum contato com essas etiquetas pode receber a campanha.", 422);
@@ -343,7 +389,7 @@ export async function criarCampanha(
     etiquetas: pedido.etiquetas,
     canal_id: pedido.canal_id,
     objetivo: pedido.objetivo,
-    ritmo: pedido.ritmo,
+    ritmo,
     estado: "enviando",
     ...(pedido.imagem ? { imagem: pedido.imagem } : {}),
   };
@@ -378,7 +424,7 @@ export async function criarCampanha(
   }
 
   const fuso = await fusoDaOrganizacao(admin, organizationId);
-  const horarios = planejarHorarios(agora, publico.recebem.length, pedido.ritmo, fuso, pointer.id);
+  const horarios = planejarHorarios(agora, publico.recebem.length, ritmo, fuso, pointer.id);
   let inscritos: number;
   try {
     inscritos = await inscrever(admin, organizationId, pointer.id, publicado.version_id, publico.recebem, horarios);
@@ -818,7 +864,11 @@ export async function retomarCampanha(
   const fuso = await fusoDaOrganizacao(admin, organizationId);
   const envios = await enviosDe(admin, organizationId, inscricoes.map((i) => i.id));
   const jaNoDia = contarPorDia([...envios.values()].map((s) => new Date(s)), fuso);
-  const horarios = planejarHorarios(agora, voltam.length, p.params.ritmo, fuso, `${p.id}:${agora.toISOString()}`, jaNoDia);
+  // A janela do número pode ter mudado durante a pausa: vale a de agora.
+  const janela = await janelaDoCanal(admin, organizationId, p.params.canal_id);
+  const ritmo = ajustarAJanela(p.params.ritmo, janela)?.ritmo;
+  if (!ritmo) throw semHorarioEmComum(janela);
+  const horarios = planejarHorarios(agora, voltam.length, ritmo, fuso, `${p.id}:${agora.toISOString()}`, jaNoDia);
   const entraram = await inscrever(admin, organizationId, p.id, p.active_version_id, voltam, horarios);
   await gravarEstado(admin, organizationId, p, "enviando");
   return entraram;

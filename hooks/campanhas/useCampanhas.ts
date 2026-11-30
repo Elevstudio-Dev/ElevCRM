@@ -45,15 +45,21 @@ export function useOpcoesDaCampanha(enabled: boolean) {
   });
 }
 
-export function usePreviaDaCampanha(etiquetas: string[], ritmo: RitmoDaCampanha | null, enabled: boolean) {
+export function usePreviaDaCampanha(
+  etiquetas: string[],
+  ritmo: RitmoDaCampanha | null,
+  enabled: boolean,
+  canalId?: string,
+) {
   return useQuery({
-    queryKey: [...CHAVE, "previa", [...etiquetas].sort().join("|"), ritmo],
+    queryKey: [...CHAVE, "previa", [...etiquetas].sort().join("|"), ritmo, canalId ?? null],
     enabled: enabled && etiquetas.length > 0,
     queryFn: async () =>
       (
         await apiClient.post<{ data: PreviaDaCampanha }>("/api/v1/campanhas/previa", {
           etiquetas,
           ...(ritmo ? { ritmo } : {}),
+          ...(canalId ? { canal_id: canalId } : {}),
         })
       ).data,
     // A prévia é sobre AGORA: quem pediu para sair há um minuto já não conta.

@@ -38,7 +38,7 @@ import { isLeadInHandoff } from './human-handoff';
 import { fusoDaOrganizacao } from './fuso-da-org';
 import type { LeadStateRow } from './lead-state';
 import { loadReentryTemplate, pickReentryVariant } from './reentry-template';
-import { enviarImagemDaCampanha, type DepsDaImagem, type ImagemDaCampanha } from './imagem-da-campanha';
+import { enviarImagemDaCampanha, textoDaIaSaiuNoJob, type DepsDaImagem, type ImagemDaCampanha } from './imagem-da-campanha';
 import {
   classifyFollowupReply,
   planFollowupTiming,
@@ -231,7 +231,7 @@ export function buildCampaignOpeningMessage(objetivo: string, ritual: string[], 
     'Ele NÃO escreveu agora e pode não falar com a empresa há meses — não trate como continuação de conversa.',
     ...(comImagem
       ? [
-          'A ARTE da campanha (uma imagem) acabou de ser enviada a ele, logo antes desta mensagem. Escreva como o texto que acompanha a imagem; não descreva a imagem nem diga que vai mandá-la.',
+          'Logo DEPOIS da sua mensagem, o sistema envia a ARTE da campanha (uma imagem). Escreva como o texto que apresenta a arte; não descreva a imagem e não prometa nada que dependa dela.',
         ]
       : []),
     '',
@@ -565,15 +565,6 @@ async function runFlowDrivenTurn(
       }
       return;
     }
-    // Campanha com arte: a imagem sai ANTES da mensagem da IA (ver imagem-da-campanha.ts).
-    if (input.abertura === 'campanha' && input.imagem !== undefined) {
-      const desfecho = await enviarImagemDaCampanha(
-        depsDaImagem(deps, pool, target),
-        { tenantId: target.tenantId, leadId: target.leadId, jobId: job.id, conversationId: target.conversationId },
-        input.imagem,
-      );
-      runLog.info('imagem da campanha', { desfecho });
-    }
     await runAgentTurn(deps, job, pool, ctx, {
       channelSessionId: target.channelSessionId,
       conversationId: target.conversationId,
@@ -591,6 +582,20 @@ async function runFlowDrivenTurn(
         return `${opening}\n\n## Orientação do passo do fluxo\n${input.promptHint}`;
       },
     });
+    // Campanha com arte: a imagem vai DEPOIS da mensagem da IA, e só se ela saiu
+    // (ver `textoDaIaSaiuNoJob`). Turno adiado pela janela ou que falhou não manda nada.
+    if (input.abertura === 'campanha' && input.imagem !== undefined) {
+      if (await textoDaIaSaiuNoJob(pool, job.id)) {
+        const desfecho = await enviarImagemDaCampanha(
+          depsDaImagem(deps, pool, target),
+          { tenantId: target.tenantId, leadId: target.leadId, jobId: job.id, conversationId: target.conversationId },
+          input.imagem,
+        );
+        runLog.info('imagem da campanha', { desfecho });
+      } else {
+        runLog.info('imagem da campanha segurada — a mensagem da IA não saiu neste job');
+      }
+    }
     await complete(pool, { organizationId: target.tenantId, enrollmentId, nodeId, result: { kind: 'sent' } });
     return;
   }
