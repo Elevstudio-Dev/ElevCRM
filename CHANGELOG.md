@@ -8,6 +8,14 @@ Se você roda o Elev CRM numa VPS, **leia a seção da versão para a qual está
 
 ## [Não lançado]
 
+## [1.34.8] — 2026-11-30
+
+### Corrigido
+
+- **Campanhas: a foto não sai mais sozinha** A arte da campanha agora vai logo depois da mensagem escrita pela IA, e só se essa mensagem saiu. Antes ela ia primeiro. Quando a IA falhava (por exemplo, sem crédito no provedor) ou o envio do texto era adiado pela janela anti-bloqueio do número, o paciente recebia só a foto. Agora, se o texto não sai, nada sai, e a fila tenta o envio inteiro de novo.
+
+  O horário da campanha também passa a respeitar a janela de envio do número escolhido (hora de início e fim, e domingo): a prévia avisa quando o horário pedido foi ajustado, e a criação recusa horário que não cruza com a janela. A retomada usa a janela vigente.
+
 ## [1.34.7] — 2026-11-27
 
 ### Adicionado
@@ -3335,7 +3343,8 @@ Primeira versão marcada do Elev CRM. O projeto vinha sendo desenvolvido publica
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.34.7...HEAD
+[Não lançado]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.34.8...HEAD
+[1.34.8]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.34.7...v1.34.8
 [1.34.7]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.34.6...v1.34.7
 [1.34.6]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.34.5...v1.34.6
 [1.34.5]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.34.4...v1.34.5
