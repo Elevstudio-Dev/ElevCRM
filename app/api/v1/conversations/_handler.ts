@@ -72,6 +72,42 @@ function actorAuditPayload(actor: Actor): {
   };
 }
 
+/** Menos que isso casa quase toda mensagem e a busca vira a lista inteira. */
+export const MINIMO_PARA_BUSCAR_EM_MENSAGENS = 3;
+/** Mensagens lidas por busca (as mais recentes primeiro). */
+const MENSAGENS_LIDAS_NA_BUSCA = 1000;
+/** Conversas devolvidas: a lista de ids viaja na URL do PostgREST. */
+const CONVERSAS_ACHADAS_PELA_MENSAGEM = 200;
+
+/**
+ * Ids das conversas que têm alguma mensagem com o termo, das mais recentes para
+ * as mais antigas. `termo` já vem escapado (`%` e `_`).
+ *
+ * Service role bypassa RLS: o filtro de organização é manual e obrigatório.
+ * Contato anonimizado não reaparece: a anonimização apaga o corpo das mensagens
+ * (migration 0019), então não há o que casar.
+ */
+export async function conversasComMensagem(
+  supabase: SB,
+  organizationId: string,
+  termo: string,
+): Promise<string[]> {
+  if (termo.replace(/\\/g, "").length < MINIMO_PARA_BUSCAR_EM_MENSAGENS) return [];
+  const { data } = await supabase
+    .from("messages")
+    .select("conversation_id")
+    .eq("organization_id", organizationId)
+    .ilike("body", `%${termo}%`)
+    .order("sent_at", { ascending: false })
+    .limit(MENSAGENS_LIDAS_NA_BUSCA);
+  const ids = new Set<string>();
+  for (const m of (data ?? []) as Array<{ conversation_id: string | null }>) {
+    if (m.conversation_id) ids.add(m.conversation_id);
+    if (ids.size >= CONVERSAS_ACHADAS_PELA_MENSAGEM) break;
+  }
+  return [...ids];
+}
+
 // ---------------------------------------------------------------------------
 // list
 // ---------------------------------------------------------------------------
@@ -200,15 +236,28 @@ export async function listConversationsHandler(
       .limit(200);
 
     const ids = (contatos ?? []).map((c) => (c as { id: string }).id);
-    if (ids.length > 0) {
-      query = query.or(
-        `last_message_preview.ilike.*${s}*,contact_id.in.(${ids.join(",")})`,
-      );
-    } else {
-      // Sem ids casados, um `contact_id.in.()` vazio é SQL inválido no
-      // PostgREST — a busca por conteúdo segue sozinha, como antes.
-      query = query.ilike("last_message_preview", `%${s}%`);
+
+    // ─── A BUSCA ALCANÇA QUALQUER MENSAGEM DA CONVERSA ────────────────────
+    //
+    // `last_message_preview` é só a ÚLTIMA mensagem: quem procurava um trecho
+    // dito três mensagens atrás não achava a conversa, embora o campo prometa
+    // "Buscar por nome, telefone ou mensagem". A consulta abaixo procura no
+    // corpo de todas as mensagens da organização e devolve as conversas.
+    const conversasPorMensagem = await conversasComMensagem(
+      supabase,
+      ctx.organization_id,
+      s,
+    );
+
+    const alternativas = [`last_message_preview.ilike.*${s}*`];
+    // Sem ids casados, um `in.()` vazio é SQL inválido no PostgREST — cada
+    // lista só entra no predicado quando tem alguém.
+    if (ids.length > 0) alternativas.push(`contact_id.in.(${ids.join(",")})`);
+    if (conversasPorMensagem.length > 0) {
+      alternativas.push(`id.in.(${conversasPorMensagem.join(",")})`);
     }
+    if (alternativas.length > 1) query = query.or(alternativas.join(","));
+    else query = query.ilike("last_message_preview", `%${s}%`);
   }
 
   if (q.cursor) {
