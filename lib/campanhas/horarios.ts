@@ -186,6 +186,34 @@ export function planejarHorarios(
   return saida;
 }
 
+/** A janela anti-ban do NÚMERO de saída (`channel_knobs`): fora dela o texto da IA não sai. */
+export interface JanelaDoCanal {
+  inicio: number;
+  fim: number;
+  domingo: boolean;
+}
+
+/**
+ * O ritmo pedido, recortado pela janela do número.
+ *
+ * ⚠️ Sem o recorte, a campanha agendava envio que o canal não deixa sair: medido
+ * em produção (26/11/2026), campanha até as 20h num número com janela até as
+ * 19h — quatro envios das 19h às 19h28 tiveram o texto adiado para o dia
+ * seguinte. `null` = não sobra horário nenhum (janela e ritmo não se cruzam).
+ */
+export function ajustarAJanela(
+  ritmo: RitmoDaCampanha,
+  janela: JanelaDoCanal,
+): { ritmo: RitmoDaCampanha; ajustado: boolean } | null {
+  const hora_inicio = Math.max(ritmo.hora_inicio, janela.inicio);
+  const hora_fim = Math.min(ritmo.hora_fim, janela.fim);
+  const dias = janela.domingo ? ritmo.dias : ritmo.dias.filter((d) => d !== 0);
+  if (hora_fim <= hora_inicio || dias.length === 0) return null;
+  const ajustado =
+    hora_inicio !== ritmo.hora_inicio || hora_fim !== ritmo.hora_fim || dias.length !== ritmo.dias.length;
+  return { ritmo: { ...ritmo, hora_inicio, hora_fim, dias }, ajustado };
+}
+
 /** Conta envios por dia local — para a retomada respeitar o que já saiu hoje. */
 export function contarPorDia(instantes: readonly Date[], fuso: string): Map<string, number> {
   const mapa = new Map<string, number>();

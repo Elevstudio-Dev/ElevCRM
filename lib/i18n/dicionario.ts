@@ -7283,9 +7283,10 @@ export const DICIONARIO: Traducoes = {
   "Prévia da imagem da campanha": { es: "Vista previa de la imagen de la campaña" },
   "Tirar imagem": { es: "Quitar imagen" },
   "Enviando a imagem…": { es: "Enviando la imagen…" },
-  "A arte vai antes da mensagem da IA, para cada pessoa. JPG, PNG ou WEBP, até 20 MB.": {
-    es: "La imagen va antes del mensaje de la IA, para cada persona. JPG, PNG o WEBP, hasta 20 MB.",
+  "A arte vai logo depois da mensagem da IA, para cada pessoa, e só se a mensagem sair. JPG, PNG ou WEBP, até 20 MB.": {
+    es: "La imagen va justo después del mensaje de la IA, para cada persona, y solo si el mensaje sale. JPG, PNG o WEBP, hasta 20 MB.",
   },
+  "Ajustado ao horário em que este número envia": { es: "Ajustado al horario en que este número envía" },
   "Imagem da campanha": { es: "Imagen de la campaña" },
   "Aguardando equipe": { es: "Esperando al equipo" },
   "A IA passou para a equipe": { es: "La IA pasó al equipo" },

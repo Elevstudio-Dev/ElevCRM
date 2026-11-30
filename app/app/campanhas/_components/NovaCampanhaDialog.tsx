@@ -93,7 +93,7 @@ export function NovaCampanhaDialog({ open, onOpenChange }: { open: boolean; onOp
     () => JSON.parse(previaChave) as { etiquetas: string[]; ritmo: RitmoDaCampanha | null },
     [previaChave],
   );
-  const previa = usePreviaDaCampanha(previaPedido.etiquetas, previaPedido.ritmo, open);
+  const previa = usePreviaDaCampanha(previaPedido.etiquetas, previaPedido.ritmo, open, canalId || undefined);
 
   const etiquetasVisiveis = useMemo(() => {
     const q = busca.trim().toLowerCase();
@@ -317,7 +317,7 @@ export function NovaCampanhaDialog({ open, onOpenChange }: { open: boolean; onOp
                 ? t("Enviando a imagem…")
                 : enviarImagem.isError
                   ? enviarImagem.error.message
-                  : t("A arte vai antes da mensagem da IA, para cada pessoa. JPG, PNG ou WEBP, até 20 MB.")}
+                  : t("A arte vai logo depois da mensagem da IA, para cada pessoa, e só se a mensagem sair. JPG, PNG ou WEBP, até 20 MB.")}
             </p>
           </div>
 
@@ -409,6 +409,13 @@ export function NovaCampanhaDialog({ open, onOpenChange }: { open: boolean; onOp
                 {motivosDeFora.length > 0 ? (
                   <p className="text-xs text-muted-foreground">
                     {t("Ficam de fora")}: {motivosDeFora.map((m) => `${m.n} ${m.texto}`).join(" · ")}
+                  </p>
+                ) : null}
+                {previa.data.ritmo_ajustado && previa.data.janela_do_numero ? (
+                  <p className="text-xs text-warning-fg">
+                    {t("Ajustado ao horário em que este número envia")}: {previa.data.janela_do_numero.inicio}h–
+                    {previa.data.janela_do_numero.fim}h
+                    {previa.data.janela_do_numero.domingo ? "" : ` · ${t("sem domingo")}`}
                   </p>
                 ) : null}
                 {previa.data.primeiro_envio ? (

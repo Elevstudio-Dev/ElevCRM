@@ -31,6 +31,7 @@ export async function POST(req: NextRequest): Promise<Response> {
       parsed.data.etiquetas,
       parsed.data.ritmo,
       new Date(),
+      parsed.data.canal_id,
     );
     return ok(previa, { requestId });
   } catch (err) {

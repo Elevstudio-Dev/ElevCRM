@@ -9,6 +9,7 @@ import {
   SEQ_DA_IMAGEM,
   caminhoNaConversa,
   enviarImagemDaCampanha,
+  textoDaIaSaiuNoJob,
   type DepsDaImagem,
 } from "@/lib/agent-engine/agent/imagem-da-campanha";
 
@@ -32,6 +33,36 @@ function deps(over: Partial<DepsDaImagem> & { resultado?: ChannelSendResult } = 
   };
   return { d, copias, envios };
 }
+
+describe("textoDaIaSaiuNoJob — a arte só vai depois do texto", () => {
+  function dbCom(linhas: Array<{ job_id: string; seq: number; status: string }>) {
+    return {
+      async query(_sql: string, params: unknown[]) {
+        const [job, seqDaArte] = params as [string, number];
+        return {
+          rows: linhas.filter(
+            (l) => l.job_id === job && l.seq !== seqDaArte && (l.status === "accepted" || l.status === "queued"),
+          ),
+        };
+      },
+    };
+  }
+
+  it("texto aceito ou na fila: libera a arte", async () => {
+    expect(await textoDaIaSaiuNoJob(dbCom([{ job_id: "j", seq: 1, status: "accepted" }]), "j")).toBe(true);
+    expect(await textoDaIaSaiuNoJob(dbCom([{ job_id: "j", seq: 2, status: "queued" }]), "j")).toBe(true);
+  });
+
+  it("IA sem crédito / turno adiado / vetado: nada no registro do job, a arte NÃO sai (o caso de 28–30/11)", async () => {
+    expect(await textoDaIaSaiuNoJob(dbCom([]), "j")).toBe(false);
+    expect(await textoDaIaSaiuNoJob(dbCom([{ job_id: "j", seq: 1, status: "vetoed" }]), "j")).toBe(false);
+    expect(await textoDaIaSaiuNoJob(dbCom([{ job_id: "j", seq: 1, status: "requested" }]), "j")).toBe(false);
+    // a própria arte não conta como "texto saiu"
+    expect(await textoDaIaSaiuNoJob(dbCom([{ job_id: "j", seq: SEQ_DA_IMAGEM, status: "accepted" }]), "j")).toBe(false);
+    // texto de OUTRO job não libera a arte deste
+    expect(await textoDaIaSaiuNoJob(dbCom([{ job_id: "outro", seq: 1, status: "accepted" }]), "j")).toBe(false);
+  });
+});
 
 describe("enviarImagemDaCampanha", () => {
   it("copia para a pasta da conversa e envia a imagem sem legenda, na posição fixa do turno", async () => {
