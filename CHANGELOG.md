@@ -8,6 +8,12 @@ Se você roda o Elev CRM numa VPS, **leia a seção da versão para a qual está
 
 ## [Não lançado]
 
+## [1.34.9] — 2026-11-30
+
+### Corrigido
+
+- **Inbox: a busca acha a conversa por qualquer mensagem** A busca do Inbox prometia "nome, telefone ou mensagem", mas só olhava a última mensagem de cada conversa. Agora ela procura em todas as mensagens da conversa (a partir de 3 letras), além do nome, do telefone e da prévia.
+
 ## [1.34.8] — 2026-11-30
 
 ### Corrigido
@@ -3343,7 +3349,8 @@ Primeira versão marcada do Elev CRM. O projeto vinha sendo desenvolvido publica
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.34.8...HEAD
+[Não lançado]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.34.9...HEAD
+[1.34.9]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.34.8...v1.34.9
 [1.34.8]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.34.7...v1.34.8
 [1.34.7]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.34.6...v1.34.7
 [1.34.6]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.34.5...v1.34.6
