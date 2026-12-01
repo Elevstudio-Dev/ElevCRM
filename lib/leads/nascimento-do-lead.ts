@@ -46,6 +46,7 @@ import { logger } from "@/lib/logger";
 import { ehIdentificadorTecnico, rotuloDoContato, SEM_NOME } from "@/lib/contacts/rotulo-do-contato";
 
 import { emitLeadActivity } from "./activity-emitter";
+import { TAG_DE_ANUNCIO } from "./atribuicao-de-anuncio";
 
 /**
  * O rótulo que aparece no card do funil quando o lead nasceu de um clique em
@@ -225,7 +226,8 @@ export async function garantirLeadDaConversa(
     ? {
         source: contato!.source as string,
         sourceMetadata: (contato!.source_metadata ?? {}) as Record<string, unknown>,
-        tags: [rotuloDeAnuncio],
+        // "Meta_ads" diz QUAL plataforma; "anúncio" é a tag comum a todas (0235).
+        tags: [rotuloDeAnuncio, TAG_DE_ANUNCIO],
       }
     : null;
   const origem: OrigemDoNascimento = dados.origem ??

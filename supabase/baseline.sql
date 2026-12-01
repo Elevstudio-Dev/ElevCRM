@@ -13253,23 +13253,66 @@ create or replace function public.fn_estampar_atribuicao_de_anuncio(
   language plpgsql
   security definer
   set search_path to 'public'
+-- (migration 0235) O mesmo update do carimbo põe a tag "anúncio" no contato e
+-- nos cartões ABERTOS dele, e grava a marca `tag_anuncio_em` (ver a passada abaixo).
 as $$
+declare
+  v_marca jsonb := jsonb_build_object('tag_anuncio_em', now());
 begin
   update public.contacts
   set
     source = p_platform,
-    source_metadata = source_metadata || p_metadata,
+    source_metadata = source_metadata || p_metadata || v_marca,
+    tags = case when 'anúncio' = any(tags) then tags else array_append(tags, 'anúncio') end,
     updated_at = now()
   where id = p_contact
     and source_metadata->>'ad_platform' is null;
+
+  if found then
+    update public.crm_leads
+    set
+      tags = array_append(tags, 'anúncio'),
+      source_metadata = source_metadata || v_marca
+    where contact_id = p_contact
+      and status = 'open'
+      and not ('anúncio' = any(tags));
+  end if;
 end;
 $$;
 
 comment on function public.fn_estampar_atribuicao_de_anuncio(uuid, text, jsonb) is
-  'Grava de qual anúncio (Meta Ads / Google Ads) um contato veio — só na primeira vez. `source_metadata = source_metadata || p_metadata` faz merge, nunca sobrescreve o que fn_upsert_wa_contact já gravou (waha_lid, waha_chat_id, notify_name). A guarda `source_metadata->>''ad_platform'' is null` é o primeiro-toque: clicar em outro anúncio meses depois, numa conversa já aberta, não reescreve de onde a pessoa veio originalmente — o UPDATE casa zero linhas, silenciosamente. security definer + revoke de anon/authenticated: só o backend (admin client no ingest de canal) chama isto.';
+  'Grava de qual anúncio (Meta Ads / Google Ads) um contato veio — só na primeira vez — e põe a tag "anúncio" no contato e nos cartões abertos dele (0235). `source_metadata = source_metadata || p_metadata` faz merge, nunca sobrescreve o que fn_upsert_wa_contact já gravou (waha_lid, waha_chat_id, notify_name). A guarda `source_metadata->>''ad_platform'' is null` é o primeiro-toque: clicar em outro anúncio meses depois não reescreve de onde a pessoa veio nem devolve a tag que a equipe tirou. security definer + revoke de anon/authenticated: só o backend (admin client no ingest de canal) chama isto.';
 
 revoke execute on function public.fn_estampar_atribuicao_de_anuncio(uuid, text, jsonb) from public, anon, authenticated;
 grant  execute on function public.fn_estampar_atribuicao_de_anuncio(uuid, text, jsonb) to service_role;
+
+-- (migration 0235) A passada em quem JÁ veio de anúncio. Este baseline é
+-- reaplicado a cada `update.sh`: a marca `source_metadata.tag_anuncio_em` faz a
+-- passada olhar cada linha UMA vez só, para que a tag tirada à mão pela equipe
+-- não volte na próxima atualização.
+update public.contacts c
+set
+  tags = case when 'anúncio' = any(c.tags) then c.tags else array_append(c.tags, 'anúncio') end,
+  source_metadata = c.source_metadata || jsonb_build_object('tag_anuncio_em', now())
+where (c.source in ('meta_ads', 'google_ads') or c.source_metadata ? 'ad_platform')
+  and not (c.source_metadata ? 'tag_anuncio_em');
+
+update public.crm_leads l
+set
+  tags = case when 'anúncio' = any(l.tags) then l.tags else array_append(l.tags, 'anúncio') end,
+  source_metadata = l.source_metadata || jsonb_build_object('tag_anuncio_em', now())
+where not (l.source_metadata ? 'tag_anuncio_em')
+  and (
+    l.source in ('meta_ads', 'google_ads')
+    or (
+      l.status = 'open'
+      and exists (
+        select 1 from public.contacts c
+        where c.id = l.contact_id
+          and (c.source in ('meta_ads', 'google_ads') or c.source_metadata ? 'ad_platform')
+      )
+    )
+  );
 
 notify pgrst, 'reload schema';
 
