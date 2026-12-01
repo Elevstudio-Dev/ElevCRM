@@ -8,6 +8,16 @@ Se você roda o Elev CRM numa VPS, **leia a seção da versão para a qual está
 
 ## [Não lançado]
 
+## [1.35.0] — 2026-12-01
+
+### Adicionado
+
+- **Tag "anúncio" em quem veio de anúncio** Todo contato que chega por um anúncio da Meta ou do Google ganha a tag "anúncio", e o cartão dele no funil também. Quem já tinha chegado por anúncio antes desta versão recebe a tag na atualização. Se a equipe tirar a tag de alguém, ela não volta sozinha.
+
+### Corrigido
+
+- **WhatsApp: versão do WAHA que o WhatsApp aceita** Desde 30/11/2026 o WhatsApp recusa o WAHA 2026.7.2: a sessão cai com "Connection Failure" antes do QR, para qualquer número, e o QR fica carregando sem aparecer. A instalação nova passa a usar a 2026.10.1. Na atualização, quem ainda está na 2026.7.2 é trocado para a 2026.10.1, e qualquer outra versão escolhida pelo dono fica como está. Os números já pareados voltam sem precisar ler QR de novo.
+
 ## [1.34.9] — 2026-11-30
 
 ### Corrigido
@@ -3349,7 +3359,8 @@ Primeira versão marcada do Elev CRM. O projeto vinha sendo desenvolvido publica
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.34.9...HEAD
+[Não lançado]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.35.0...HEAD
+[1.35.0]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.34.9...v1.35.0
 [1.34.9]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.34.8...v1.34.9
 [1.34.8]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.34.7...v1.34.8
 [1.34.7]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.34.6...v1.34.7
