@@ -126,10 +126,10 @@ services:
     # Tag PINADA: `devlikeapro/waha` sem tag é `:latest`, e o `dc pull` do
     # update.sh entregava ao cliente qualquer versão que o upstream tivesse
     # publicado — inclusive uma nunca testada por nós, no meio de uma
-    # atualização. `latest-2026.7.2` é o mesmo digest de `latest` hoje
-    # (65e593e30bb7…), então o pin não muda um bit; muda quem escolhe quando
-    # o WhatsApp do cliente troca de motor. Bumpar faz parte do release.
-    image: ${WAHA_IMAGE:-devlikeapro/waha:latest-2026.7.2}
+    # atualização. Bumpar faz parte do release. Gêmeo de `WAHA_IMAGE_PADRAO`
+    # em hostgator-setup-kit/_common.sh (lá está o porquê da 2026.10.1: o
+    # WhatsApp passou a recusar a 2026.7.2 em 30/11/2026).
+    image: ${WAHA_IMAGE:-devlikeapro/waha:latest-2026.10.1}
     restart: unless-stopped
     environment:
       # Prefixo sha512: faz o WAHA HASHEAR o X-Api-Key recebido e comparar com este

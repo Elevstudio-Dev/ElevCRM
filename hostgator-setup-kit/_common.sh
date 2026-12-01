@@ -539,6 +539,39 @@ valor_do_env() {  # valor_do_env <arquivo> <chave>   (sem aspas ao redor)
   { grep -E "^$2=" "$1" 2>/dev/null || true; } | head -1 | cut -d= -f2- | sed "s/^['\"]//; s/['\"]\$//"
 }
 
+# ── A versão do WhatsApp (WAHA) que o kit instala ───────────────────────────
+# Pinada (sem tag seria `:latest`, e cada `dc pull` entregaria uma versão nunca
+# testada). `latest-2026.10.1` = mesmo digest de `latest` em 01/12/2026
+# (sha256:2fc1787ddbd3…). Gêmea do default em docker-compose.prod.yml.
+WAHA_IMAGE_PADRAO="devlikeapro/waha:latest-2026.10.1"
+# Versões que o WhatsApp passou a RECUSAR: a sessão conecta, tenta entrar e cai
+# com "Connection Failure" antes mesmo do QR, em loop, para qualquer número.
+# Medido na VPS de produção em 30/11/2026 21h09 BRT (todas as sessões ao mesmo
+# tempo; upstream melgarafael/DeskcommCRM#5524). Ficar nelas não é opção
+# conservadora — é WhatsApp parado —, por isso o update.sh troca SÓ estas.
+WAHA_IMAGENS_RECUSADAS="devlikeapro/waha:latest-2026.7.2"
+
+# Se o .env aponta para uma versão do WAHA que o WhatsApp recusa, troca pelo
+# padrão do kit e imprime "antiga -> nova". Qualquer outra escolha do dono
+# (outra tag, waha-plus, imagem própria) fica intocada: só sai do lugar o que
+# comprovadamente não funciona mais.
+#   migrar_waha_recusado .env
+migrar_waha_recusado() {
+  local envfile="${1:-.env}" atual recusada
+  [ -f "$envfile" ] || return 0
+  # "|| true": sem a chave, o grep sai 1 e, com pipefail + set -e do update.sh,
+  # derrubaria a atualização inteira por causa de uma linha que nem existe.
+  atual="$({ grep -E '^WAHA_IMAGE=' "$envfile" || true; } | tail -1 | cut -d= -f2- | tr -d "'\"")"
+  [ -n "$atual" ] || return 0
+  for recusada in $WAHA_IMAGENS_RECUSADAS; do
+    if [ "$atual" = "$recusada" ]; then
+      set_env_var "$envfile" WAHA_IMAGE "$WAHA_IMAGE_PADRAO"
+      printf '%s -> %s' "$atual" "$WAHA_IMAGE_PADRAO"
+      return 0
+    fi
+  done
+}
+
 tag_da_imagem() {  # tag_da_imagem <referência>  → a tag, ou vazio se não houver
   local ref="${1##*/}"
   case "$ref" in *:*) printf '%s' "${ref##*:}" ;; *) printf '' ;; esac

@@ -232,6 +232,15 @@ export WORKER_IMAGE="${IMG_WORKER}:${VERSAO_ALVO}"
 export SCHEDULER_IMAGE="${IMG_SCHEDULER}:${VERSAO_ALVO}"
 gravar_imagens .env "$VERSAO_ALVO"
 
+# WhatsApp numa versão que o próprio WhatsApp recusa (ver `migrar_waha_recusado`
+# em _common.sh): troca antes do `dc pull`, que então já baixa a nova, e o
+# `up -d` abaixo recria só o contêiner que mudou. Sessões pareadas ficam no
+# volume e voltam sem QR (medido na VPS de produção em 01/12/2026).
+WAHA_TROCADO="$(migrar_waha_recusado .env)"
+if [ -n "$WAHA_TROCADO" ]; then
+  c_grn "✓ WhatsApp (WAHA) atualizado para uma versão aceita pelo WhatsApp: ${WAHA_TROCADO}"
+fi
+
 # `dc pull` falha se alguma das três imagens ainda não existir no registro — o
 # que acontece numa instalação atualizando para a primeira versão publicada
 # depois desta mudança, ou se um run de publicação quebrou. Nesse caso o compose
