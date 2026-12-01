@@ -24,6 +24,14 @@ import { logger } from "@/lib/logger";
 
 export type PlataformaDeAnuncio = "meta_ads" | "google_ads";
 
+/**
+ * A tag que marca quem veio de anúncio — no contato e no cartão do funil.
+ * O banco a grava no contato (, 0235); o
+ * cartão que nasce depois a recebe em . Mudar este
+ * texto exige mudar a migration junto: os dois lados precisam dizer o mesmo.
+ */
+export const TAG_DE_ANUNCIO = "anúncio";
+
 export interface AtribuicaoDeAnuncio {
   plataforma: PlataformaDeAnuncio;
   /** `ctwa_clid` — identifica o clique específico que abriu a conversa. */

@@ -469,7 +469,7 @@ describe("a ORIGEM do lead novo (QR > anúncio > whatsapp)", () => {
     const lead = await lerLead(r.leadId);
     expect(lead.source).toBe("meta_ads");
     expect(lead.source_metadata).toMatchObject({ ad_title: "Clareamento" });
-    expect(lead.tags).toEqual(["Meta_ads"]);
+    expect(lead.tags).toEqual(["Meta_ads", "anúncio"]);
   });
 
   it("sem origem e sem anúncio, nasce 'whatsapp' (comportamento de antes)", async () => {
