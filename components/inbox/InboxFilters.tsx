@@ -43,13 +43,9 @@ const INBOX_TABS: { value: InboxTab; label: string }[] = [
   // diferentes. O VALOR (`closed`) não muda — ele é contrato de API e de banco.
   { value: "grupos", label: "Grupos" },
   { value: "closed", label: "Arquivadas" },
-  // "Automático", não "IA": a palavra deste ator já é contrato em quatro arquivos
-  // e no dicionário, e `handoff-por-orcamento.test.ts` usa literalmente "Voltar
-  // para a IA" como a sabotagem que deve reprovar. A aba era a última fora do
-  // padrão — e ela mudou de significado junto (deixou de filtrar `ai_handling` e
-  // passou a perguntar a régua do motor), então o rótulo velho descreveria outra
-  // coisa.
-  { value: "ai", label: "Automático" },
+  // A visão "Automático" saiu do menu (01/12/2026, a pedido do dono): o que o automático conduz agora é o
+  // terceiro BLOCO da Fila ("Com a IA"), sob "Aguardando a resposta da equipe" e "Precisam de uma pessoa".
+  // O valor `ai` continua no tipo porque `tabToFilter("ai")` é a pergunta desse bloco.
   // A IA passou um pedido (ex.: agendar) e a equipe ainda não respondeu — o selo roxo.
   // Inclui conversas que o automático segue atendendo, que não aparecem na Fila.
   { value: "equipe", label: "Aguardando equipe" },

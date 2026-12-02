@@ -129,14 +129,20 @@ export function assinaturaDaLista(d: { pages: ListResponse[] } | undefined): str
   return `${conversas.length}:${maior}:${tiques}`;
 }
 
-export function useConversationsRealtime(
-  filters: ConversationsFilters,
-  orgId: string | null,
-) {
-  const qc = useQueryClient();
+/**
+ * A lista de conversas SEM o canal em tempo real — só a consulta.
+ *
+ * Existe para a Fila em blocos (`FilaEmBlocos`): ela mostra três listas ao mesmo tempo, e abrir um
+ * canal por lista seria três assinaturas do mesmo `inbox-<org>`. O canal que `useConversationsRealtime`
+ * abre invalida TUDO sob `["conversations"]`, então as consultas dos outros blocos, que têm a mesma
+ * chave-raiz, são atualizadas por ele — não precisam de canal próprio. `enabled` liga só quando o
+ * bloco está na tela.
+ */
+export function useListaDeConversas(filters: ConversationsFilters, enabled = true) {
   const queryKey = ["conversations", filters] as const;
 
   const query = useInfiniteQuery({
+    enabled,
     queryKey,
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }) => {
@@ -180,6 +186,16 @@ export function useConversationsRealtime(
     // defasagem aparece. Segunda rede — a primeira é o Realtime.
     refetchOnWindowFocus: true,
   });
+
+  return { query, queryKey };
+}
+
+export function useConversationsRealtime(
+  filters: ConversationsFilters,
+  orgId: string | null,
+) {
+  const qc = useQueryClient();
+  const { query, queryKey } = useListaDeConversas(filters);
 
   const onChange = useCallback(() => {
     qc.invalidateQueries({ queryKey: ["conversations"] });

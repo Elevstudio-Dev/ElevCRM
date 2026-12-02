@@ -5,11 +5,12 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/hooks/auth/AuthProvider";
 import {
   useConversationsRealtime,
+  useListaDeConversas,
   type ConversationsFilters,
   type ConversationWithContact,
 } from "@/hooks/inbox/useConversationsRealtime";
 import { useConversation, isNotFound } from "@/hooks/inbox/useConversation";
-import { ConversationList } from "./ConversationList";
+import { ConversationList, type SecaoDaLista } from "./ConversationList";
 import { InboxFilters, type InboxFiltersValue, type InboxTab } from "./InboxFilters";
 import { ConversaAberta } from "./ConversaAberta";
 import { CRMSidePanel } from "./CRMSidePanel";
@@ -21,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { comandosDaFila } from "@/lib/inbox/comando-da-conversa";
+import { blocosDaFila, filtrosComunsDaLista } from "@/lib/inbox/fila-em-blocos";
 import { useAutomaticoAtivo } from "@/hooks/ai/useAutomaticoAtivo";
 
 /**
@@ -101,7 +103,9 @@ export function tabToFilter(
   }
 }
 
-const FILTER_TABS: InboxTab[] = ["unassigned", "mine", "all", "closed", "ai", "grupos", "equipe"];
+// "ai" (a antiga aba Automático) saiu da lista de propósito: o automático passou a morar num BLOCO da Fila
+// (`lib/inbox/fila-em-blocos.ts`), e um `?filter=ai` antigo cai na Fila — que é onde ele está agora.
+const FILTER_TABS: InboxTab[] = ["unassigned", "mine", "all", "closed", "grupos", "equipe"];
 
 /**
  * Lê ?filter= (G4-02, deep-link). ?filter=all é HONRADO mesmo para agent — a
@@ -191,10 +195,55 @@ export function InboxLayout({ initialSelectedId = null }: InboxLayoutProps = {})
   // We need the selected conversation object for header / composer / side panel.
   // Source it from the same query the list uses to avoid an extra request.
   const listQ = useConversationsRealtime(filters, orgId);
+
+  // A FILA EM BLOCOS (lib/inbox/fila-em-blocos.ts). `listQ` é o bloco do meio — a Fila de sempre, com o
+  // canal em tempo real; as outras duas consultas só ligam quando a visão é a Fila e dependem do canal
+  // do `listQ` para se atualizar (ele invalida tudo sob `["conversations"]`).
+  const naFila = tab === "unassigned";
+  const blocosDaOrg = blocosDaFila(automaticoDaOrg);
+  const comuns = useMemo(() => filtrosComunsDaLista(filters), [filters]);
+  const filtroEquipe = useMemo(() => ({ ...tabToFilter("equipe"), ...comuns }), [comuns]);
+  const filtroIA = useMemo(() => ({ ...tabToFilter("ai"), ...comuns }), [comuns]);
+  const equipeQ = useListaDeConversas(filtroEquipe, naFila).query;
+  const iaQ = useListaDeConversas(filtroIA, naFila && blocosDaOrg.includes("ia")).query;
+
+  const secoes: SecaoDaLista[] | undefined = naFila
+    ? [
+        {
+          chave: "equipe",
+          titulo: t("Aguardando a resposta da equipe"),
+          vazio: t("Nenhuma conversa esperando a equipe."),
+          query: equipeQ,
+          destaque: true,
+        },
+        {
+          chave: "pessoa",
+          titulo: t("Precisam de uma pessoa"),
+          vazio: t("Ninguém esperando uma pessoa agora."),
+          query: listQ,
+          numerar: true,
+        },
+        ...(blocosDaOrg.includes("ia")
+          ? [
+              {
+                chave: "ia" as const,
+                titulo: t("Com a IA"),
+                vazio: t("Nenhuma conversa com a IA agora."),
+                query: iaQ,
+              },
+            ]
+          : []),
+      ]
+    : undefined;
+
   const inList = useMemo(() => {
-    const all = listQ.data?.pages.flatMap((p) => p.data) ?? [];
-    return all.find((c) => c.id === selectedId) ?? null;
-  }, [listQ.data, selectedId]);
+    const paginas = [listQ.data, naFila ? equipeQ.data : undefined, naFila ? iaQ.data : undefined];
+    for (const d of paginas) {
+      const achada = d?.pages.flatMap((p) => p.data).find((c) => c.id === selectedId);
+      if (achada) return achada;
+    }
+    return null;
+  }, [listQ.data, equipeQ.data, iaQ.data, naFila, selectedId]);
 
   // Deep-link para conversa fora do filtro atual (ou fora do escopo do agent):
   // busca única RLS-scoped. 404/vazio ⇒ inacessível ⇒ estado vazio claro (GAP D),
@@ -328,6 +377,7 @@ export function InboxLayout({ initialSelectedId = null }: InboxLayoutProps = {})
             selectedId={selectedId}
             onSelect={handleSelect}
             clientFilter={clientFilter}
+            secoes={secoes}
           />
         </div>
       </div>

@@ -7289,6 +7289,12 @@ export const DICIONARIO: Traducoes = {
   "Ajustado ao horário em que este número envia": { es: "Ajustado al horario en que este número envía" },
   "Imagem da campanha": { es: "Imagen de la campaña" },
   "Aguardando equipe": { es: "Esperando al equipo" },
+  "Aguardando a resposta da equipe": { es: "Esperando la respuesta del equipo" },
+  "Nenhuma conversa esperando a equipe.": { es: "Ninguna conversación esperando al equipo." },
+  "Precisam de uma pessoa": { es: "Necesitan a una persona" },
+  "Ninguém esperando uma pessoa agora.": { es: "Nadie esperando a una persona ahora." },
+  "Com a IA": { es: "Con la IA" },
+  "Nenhuma conversa com a IA agora.": { es: "Ninguna conversación con la IA ahora." },
   "A IA passou para a equipe": { es: "La IA pasó al equipo" },
 };
 
