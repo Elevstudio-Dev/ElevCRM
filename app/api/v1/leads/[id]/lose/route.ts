@@ -15,6 +15,7 @@ import { type NextRequest } from "next/server";
 import { ApiError } from "@/lib/api/types";
 import { ok, fail } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
+import { arquivaConversasDoContato, enviaPelaMensagemDoCrm } from "@/lib/inbox/arquivar-conversa";
 import { encerraDemanda } from "@/lib/leads/encerramento";
 import { loseLeadSchema, validateRequest } from "@/lib/schemas";
 import { createClient } from "@/lib/supabase/server";
@@ -35,16 +36,35 @@ export async function POST(
 
   try {
     const input = await validateRequest(loseLeadSchema, req);
-    const { lead } = await encerraDemanda(
-      supabase,
-      {
-        organization_id: authz.org.orgId,
-        actor: { type: "user", id: authz.user.id },
-        requestId,
-      },
-      { leadId, desfecho: "lost", motivo: input.lost_reason },
-    );
-    return ok(lead, { requestId });
+    const handlerCtx = {
+      organization_id: authz.org.orgId,
+      actor: { type: "user" as const, id: authz.user.id },
+      requestId,
+    };
+    const { lead, jaEstava } = await encerraDemanda(supabase, handlerCtx, {
+      leadId,
+      desfecho: "lost",
+      motivo: input.lost_reason,
+    });
+
+    // PERDIDO ARQUIVA A CONVERSA (pedido do dono, 02/12/2026), e o cliente recebe a despedida — a
+    // não ser que a equipe tenha desmarcado a caixa. Só quando o negócio acabou de ser perdido:
+    // repetir o pedido sobre um negócio que já estava perdido não despede de novo.
+    //
+    // O negócio JÁ está perdido aqui; o que vem depois não pode virar erro. Cada conversa que
+    // não arquivou ou não despediu volta na resposta (`conversas_arquivadas`) para a tela contar.
+    const contactId = (lead as { contact_id?: string | null }).contact_id ?? null;
+    const conversasArquivadas =
+      !jaEstava && contactId
+        ? await arquivaConversasDoContato(
+            supabase,
+            handlerCtx,
+            contactId,
+            input.send_farewell ?? true,
+            enviaPelaMensagemDoCrm(supabase, handlerCtx),
+          )
+        : [];
+    return ok({ ...lead, conversas_arquivadas: conversasArquivadas }, { requestId });
   } catch (err) {
     if (err instanceof ApiError) {
       const fieldErrors = (err.details as { fieldErrors?: Record<string, unknown> } | undefined)?.fieldErrors;

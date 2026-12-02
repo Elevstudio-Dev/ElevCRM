@@ -12,6 +12,8 @@ interface WinArgs {
 interface LoseArgs {
   leadId: string;
   lostReason: string;
+  /** Perder arquiva a conversa; a despedida vai junto, salvo `false`. Ausente = marcada. */
+  sendFarewell?: boolean;
 }
 
 export function useWinLead(pipelineId: string) {
@@ -32,16 +34,19 @@ export function useWinLead(pipelineId: string) {
 export function useLoseLead(pipelineId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ leadId, lostReason }: LoseArgs) => {
+    mutationFn: async ({ leadId, lostReason, sendFarewell }: LoseArgs) => {
       marcarEcoLocal(leadId);
       return apiClient.post<{ data: Lead }>(`/api/v1/leads/${leadId}/lose`, {
         lost_reason: lostReason,
+        ...(sendFarewell === undefined ? {} : { send_farewell: sendFarewell }),
       });
     },
     onError: showApiError,
     onSettled: (_data, _err, { leadId }) => {
       liberarEcoLocal(leadId);
       qc.invalidateQueries({ queryKey: ["board", pipelineId] });
+      // Perder arquiva a conversa do cliente: a lista do inbox precisa recarregar.
+      qc.invalidateQueries({ queryKey: ["conversations"] });
     },
   });
 }

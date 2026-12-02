@@ -22,7 +22,7 @@ import { useAuth } from "@/hooks/auth/AuthProvider";
 import { useClaimConversation } from "@/hooks/inbox/useClaimConversation";
 import { useLimiteDeResposta } from "@/hooks/inbox/useLimiteDeResposta";
 import { useReleaseConversation } from "@/hooks/inbox/useReleaseConversation";
-import { useCloseConversation } from "@/hooks/inbox/useCloseConversation";
+import { ArquivarConversaDialog } from "@/components/inbox/ArquivarConversaDialog";
 import { useResumeAiAttendance } from "@/hooks/inbox/useResumeAiAttendance";
 import { usePauseAiAttendance } from "@/hooks/inbox/usePauseAiAttendance";
 import { useMarcacoesDaConversa } from "@/hooks/inbox/useMarcacoesDaConversa";
@@ -79,7 +79,7 @@ export function ConversationHeader({ conversation }: Props) {
   const { user } = useAuth();
   const claim = useClaimConversation();
   const release = useReleaseConversation();
-  const close = useCloseConversation();
+  const [arquivarOpen, setArquivarOpen] = useState(false);
   const retomar = useResumeAiAttendance();
   const pausar = usePauseAiAttendance();
   const marcacoes = useMarcacoesDaConversa();
@@ -470,17 +470,11 @@ export function ConversationHeader({ conversation }: Props) {
                 </DropdownMenuItem>
               )}
               {estaViva && (
-                <DropdownMenuItem
-                  disabled={close.isPending}
-                  onClick={() => {
-                    // ARQUIVAR, não "Fechar" — decisão de dono em 2026-09-04. A
-                    // aba da lista virou "Arquivadas" junto: duas palavras para
-                    // a mesma coisa ensinam que são coisas diferentes.
-                    if (confirm(t("Arquivar esta conversa?"))) {
-                      close.mutate({ conversation_id: conversation.id });
-                    }
-                  }}
-                >
+                // ARQUIVAR, não "Fechar" — decisão de dono em 2026-09-04. A aba da lista virou
+                // "Arquivadas" junto: duas palavras para a mesma coisa ensinam que são coisas
+                // diferentes. Desde 02/12/2026 o botão PERGUNTA o desfecho (ganho ou perdido, e o
+                // motivo da perda) em vez de só confirmar.
+                <DropdownMenuItem data-testid="arquivar-conversa" onClick={() => setArquivarOpen(true)}>
                   {t("Arquivar")}
                 </DropdownMenuItem>
               )}
@@ -507,6 +501,14 @@ export function ConversationHeader({ conversation }: Props) {
           </Button>
         )}
       </div>
+      {arquivarOpen && (
+        <ArquivarConversaDialog
+          open
+          onOpenChange={(aberto) => !aberto && setArquivarOpen(false)}
+          conversationId={conversation.id}
+          isGroup={conversation.is_group}
+        />
+      )}
       {foraOpen && c?.id && (
         <ForaDoFunilDialog
           contatos={[{ id: c.id, nome: displayName, tipoId: c.fora_do_funil_tipo_id ?? null }]}

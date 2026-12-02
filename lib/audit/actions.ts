@@ -91,6 +91,10 @@ export const AUDIT_ACTIONS = [
   "conversation.transferred",
   "conversation.released",
   "conversation.closed",
+  // Arquivar com desfecho (ganho/perdido + despedida): a decisão de encerrar o atendimento e o que o
+  // cliente recebeu em consequência (`metadata.despedida`). Distinta de `conversation.closed`, que é
+  // o fechamento sem desfecho.
+  "conversation.archived",
   // O par que faltava do `ai.reactivated_by_agent`: pausar o atendimento
   // automático numa conversa não tinha rota e, portanto, não tinha ação de
   // auditoria. Desligar uma automação é decisão auditável tanto quanto religá-la.

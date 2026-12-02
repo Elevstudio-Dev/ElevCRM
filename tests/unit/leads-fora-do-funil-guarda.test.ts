@@ -40,6 +40,7 @@ const FILTRAM: Record<string, string> = {
   "lib/followup/silence-sweep.ts": "a regra de anúncio olha o negócio mais recente que aparece (quem está fora do funil não conta)",
   "lib/escalacao/retomada.ts": "a volta do atendimento só se registra em negócio que aparece",
   "lib/inbox/atividade-de-comando.ts": "a troca de comando só se registra em negócio que aparece",
+  "lib/inbox/arquivar-conversa.ts": "arquivar com ganho/perdido só encerra o negócio que aparece (o que o espelho esconde não entra no desfecho)",
   "hooks/notifications/useCrmAlerts.ts": "avisos em tempo real: o espelho muda em massa e não pode virar aviso",
 };
 

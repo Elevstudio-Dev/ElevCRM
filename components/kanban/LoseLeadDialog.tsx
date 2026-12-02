@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { toast } from "sonner";
 import { useT } from "@/hooks/i18n/useT";
 import {
   Dialog,
@@ -13,18 +14,9 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { useLoseLead } from "@/hooks/kanban/useUpdateLead";
+import { problemasAoArquivar, TEXTO_DE_DESPEDIDA, type ConversaArquivadaNaResposta } from "@/lib/inbox/despedida";
+import { ROTULO_DO_MOTIVO_DE_PERDA, TAMANHO_MAXIMO_DO_MOTIVO } from "@/lib/leads/motivos-de-perda";
 import { CANONICAL_LOST_REASONS } from "@/lib/schemas/leads";
-
-const REASON_LABELS: Record<(typeof CANONICAL_LOST_REASONS)[number], string> = {
-  requested_by_customer: "Cliente solicitou cancelamento",
-  price: "Preço",
-  no_response: "Sem resposta do cliente",
-  product_unavailable: "Produto indisponível",
-  cancelled_by_store: "Cancelado pela loja",
-  cancelled_by_customer: "Cancelado pelo cliente",
-  payment_failed: "Falha no pagamento",
-  other: "Outro motivo",
-};
 
 interface LoseLeadDialogProps {
   open: boolean;
@@ -33,7 +25,7 @@ interface LoseLeadDialogProps {
   pipelineId: string;
 }
 
-const MAX_LEN = 500;
+const MAX_LEN = TAMANHO_MAXIMO_DO_MOTIVO;
 
 export function LoseLeadDialog({
   open,
@@ -44,6 +36,8 @@ export function LoseLeadDialog({
   const t = useT();
   const [reasonCode, setReasonCode] = useState<string>("");
   const [otherText, setOtherText] = useState("");
+  // Perder arquiva a conversa do cliente; a despedida vai junto, a menos que a equipe desmarque.
+  const [despedir, setDespedir] = useState(true);
   const mutation = useLoseLead(pipelineId);
 
   const finalReason = reasonCode === "other" ? otherText.trim() || "other" : reasonCode;
@@ -52,7 +46,15 @@ export function LoseLeadDialog({
   const handleSubmit = async () => {
     if (disabled) return;
     try {
-      await mutation.mutateAsync({ leadId, lostReason: finalReason });
+      const resposta = await mutation.mutateAsync({ leadId, lostReason: finalReason, sendFarewell: despedir });
+      // O negócio JÁ está perdido. Se a conversa não arquivou ou a despedida não saiu, a equipe é
+      // avisada — nunca fica achando que o cliente recebeu o que não recebeu.
+      const problemas = problemasAoArquivar(
+        (resposta.data as unknown as { conversas_arquivadas?: ConversaArquivadaNaResposta[] }).conversas_arquivadas,
+      );
+      if (problemas.length > 0) {
+        toast.warning(`${t("Negócio perdido, mas a despedida NÃO saiu")}: ${problemas[0]}`);
+      }
       setReasonCode("");
       setOtherText("");
       onOpenChange(false);
@@ -86,7 +88,7 @@ export function LoseLeadDialog({
                   checked={reasonCode === code}
                   onChange={(e) => setReasonCode(e.target.value)}
                 />
-                <span>{t(REASON_LABELS[code])}</span>
+                <span>{t(ROTULO_DO_MOTIVO_DE_PERDA[code])}</span>
               </label>
             ))}
           </div>
@@ -106,6 +108,26 @@ export function LoseLeadDialog({
               </div>
             </div>
           )}
+
+          <div className="grid gap-1.5 rounded-md border bg-muted/40 p-3">
+            <label className="flex cursor-pointer items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                data-testid="perder-enviar-despedida"
+                checked={despedir}
+                onChange={(e) => setDespedir(e.target.checked)}
+              />
+              <span className="font-medium">{t("Enviar mensagem de despedida ao cliente")}</span>
+            </label>
+            <p className="text-xs text-muted-foreground">
+              {t("A conversa do cliente é arquivada e só volta para a fila se ele escrever de novo.")}
+            </p>
+            {despedir && (
+              <p className="text-xs text-muted-foreground" data-testid="perder-texto-da-despedida">
+                “{TEXTO_DE_DESPEDIDA}”
+              </p>
+            )}
+          </div>
         </div>
 
         <DialogFooter>
