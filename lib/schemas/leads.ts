@@ -52,6 +52,11 @@ export type CanonicalLostReason = (typeof CANONICAL_LOST_REASONS)[number];
  */
 export const loseLeadSchema = z.object({
   lost_reason: z.string().min(1, "lost_reason é obrigatório").max(500),
+  /**
+   * Perder arquiva a conversa do contato; esta é a caixa "Enviar despedida" do diálogo. Ausente =
+   * marcada (a despedida sai, se a regra de `decidirDespedida` deixar).
+   */
+  send_farewell: z.boolean().optional(),
 });
 export type LoseLeadInput = z.infer<typeof loseLeadSchema>;
 

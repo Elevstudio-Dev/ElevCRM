@@ -13324,6 +13324,47 @@ alter table public.agent_cases
 notify pgrst, 'reload schema';
 
 
+-- ---- a conversa arquivada reabre quando o cliente escreve (migration 0237) ----
+-- Texto igual ao da migration (leia o cabeçalho dela: por que trigger, e o que NÃO faz).
+create or replace function public.fn_conversa_reabre_no_inbound()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.direction <> 'inbound' then
+    return new;
+  end if;
+
+  if new.sent_at is not null and new.sent_at < now() - interval '15 minutes' then
+    return new;
+  end if;
+
+  update public.conversations c
+     set status = 'open',
+         status_changed_at = now()
+   where c.id = new.conversation_id
+     and c.status in ('closed', 'archived')
+     and c.is_group = false;
+
+  return new;
+end;
+$$;
+
+revoke all     on function public.fn_conversa_reabre_no_inbound() from public;
+revoke execute on function public.fn_conversa_reabre_no_inbound() from anon, authenticated;
+
+drop trigger if exists trg_conversa_reabre_no_inbound on public.messages;
+create trigger trg_conversa_reabre_no_inbound
+  after insert on public.messages
+  for each row
+  when (new.direction = 'inbound')
+  execute function public.fn_conversa_reabre_no_inbound();
+
+notify pgrst, 'reload schema';
+
+
 -- ---- poda da fila e expurgo do audit (migration 0167) ----
 --
 -- Nada no produto apagava job terminal (`grep -rn "from job_queue" … | grep -i
@@ -20009,3 +20050,4 @@ begin
   end loop;
 end
 $$;
+
