@@ -191,4 +191,25 @@ describe("baseline.sql é re-aplicável", () => {
     expect(guardadasNoCorpo, "policies guardadas no corpo").toBeGreaterThan(40);
     expect(guardadasNoApendice, "policies guardadas no apêndice").toBeGreaterThan(70);
   });
+
+  it("nenhum UPDATE solto do apêndice reescreve `unread_count_for_assignee` (recálculo a cada update.sh)", () => {
+    // Um UPDATE de dados no nível raiz roda a CADA `update.sh`. O contador de não lidas é estado que
+    // a equipe muda (ler, "marcar como não lida"); recalculá-lo aqui desfaz isso em silêncio.
+    // Dentro de função (`create function … update … unread_count_for_assignee = …`) é outra coisa: só
+    // roda quando alguém a chama. Por isso a régua olha só UPDATEs que COMEÇAM na coluna 0.
+    const reescritores: string[] = [];
+    for (let i = INICIO_DO_APENDICE; i < LINHAS.length; i++) {
+      if (!/^update\s+public\.conversations\b/i.test(LINHAS[i] ?? "")) continue;
+      // O comando vai até o `;` que fecha a instrução, no máximo 40 linhas adiante.
+      const comando = LINHAS.slice(i, i + 40).join("\n").split(";")[0] ?? "";
+      if (/unread_count_for_assignee/.test(comando)) reescritores.push(`${i + 1}: ${(LINHAS[i] ?? "").slice(0, 60)}`);
+    }
+    expect(reescritores, "UPDATE de nível raiz sobre unread_count_for_assignee").toEqual([]);
+
+    // Vivacidade: a régua enxerga UPDATEs de conversa no nível raiz (os de `assignee_kind` da 0033).
+    const updatesDeConversa = LINHAS.slice(INICIO_DO_APENDICE).filter((l) =>
+      /^update\s+public\.conversations\b/i.test(l),
+    ).length;
+    expect(updatesDeConversa, "a régua ficou cega para UPDATE de conversas").toBeGreaterThan(0);
+  });
 });
