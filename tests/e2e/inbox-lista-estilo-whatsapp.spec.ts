@@ -279,9 +279,11 @@ test("os chips: 'Não lidas' filtra de verdade, e o menu ▾ continua com todas 
   await expect(menu).toContainText("Todas");
   await expect(menu).toHaveAttribute("aria-pressed", "true");
   await menu.click();
-  for (const nome of [/Fila/, /Minhas/, /Todas/, /Grupos/, /Arquivadas/, /Automático/]) {
+  for (const nome of [/Fila/, /Minhas/, /Todas/, /Grupos/, /Arquivadas/, /Aguardando equipe/]) {
     await expect(page.getByRole("menuitem", { name: nome })).toBeVisible();
   }
+  // O automático deixou de ser uma visão: mora no bloco "Com a IA" da Fila.
+  await expect(page.getByRole("menuitem", { name: /Autom/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
 });
 

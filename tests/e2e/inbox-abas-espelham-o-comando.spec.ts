@@ -138,9 +138,7 @@ test.describe("Inbox: as abas perguntam quem manda", () => {
     if (orgId) await limpar(orgId);
   });
 
-  test("Fila mostra só quem espera uma PESSOA; Automático mostra o que o robô conduz", async ({
-    page,
-  }) => {
+  test("a Fila separa em blocos quem espera uma PESSOA de quem o robô conduz", async ({ page }) => {
     await loginComoAdmin(page, lerCreds());
     await page.goto("/app/inbox");
 
@@ -149,34 +147,36 @@ test.describe("Inbox: as abas perguntam quem manda", () => {
 
     const temAutomatico = await orgTemAutomaticoNoAr(orgId);
 
-    // ── FILA: quem realmente precisa de gente.
-    // As visões viram itens de um MENU (2026-09-04) — abrir e escolher é um
-    // gesto só, e mora no helper. O nome vem por REGEX porque o contador entra
-    // no nome acessível ("Fila 36") — `exact` aqui nunca casaria.
+    // A Fila é a visão de entrada. Os blocos moram nela (01/12/2026, a pedido do dono: o automático
+    // fica na Fila, mas SEPARADO de quem espera gente — misturar fez a Fila contar 83 com 47 do robô).
     await escolherVisaoDoInbox(page, /Fila/i);
-    // A escalada está na Fila nos DOIS casos — é o que não depende do fato.
-    await expect(page.getByText(ESPERANDO).first()).toBeVisible({ timeout: 15_000 });
+    const pessoa = page.getByTestId("bloco-pessoa");
+    // A escalada está no bloco de pessoas nos DOIS casos — é o que não depende do fato.
+    await expect(pessoa.getByText(ESPERANDO).first()).toBeVisible({ timeout: 15_000 });
+
     if (temAutomatico) {
+      const ia = page.getByTestId("bloco-ia");
       await expect(
-        page.getByText(ROBO),
-        "a Fila listou uma conversa que o automático está conduzindo — o defeito voltou",
+        pessoa.getByText(ROBO),
+        "o bloco 'Precisam de uma pessoa' listou uma conversa que o automático está conduzindo — o defeito voltou",
+      ).toHaveCount(0);
+      // O outro lado: o robô aparece, e no bloco dele — é o que impede um "conserto" que esvazie a Fila.
+      await expect(ia.getByText(ROBO).first()).toBeVisible({ timeout: 15_000 });
+      await expect(
+        ia.getByText(ESPERANDO),
+        "o bloco 'Com a IA' listou uma conversa escalada para humano",
       ).toHaveCount(0);
     } else {
-      // Sem robô no ar, `automatico` TAMBÉM é "esperando gente", e listá-lo é o
-      // certo. Asserir o contrário aqui reprovaria o comportamento correto.
-      await expect(page.getByText(ROBO).first()).toBeVisible({ timeout: 15_000 });
+      // Sem robô no ar, `automatico` TAMBÉM é "esperando gente" e o bloco de pessoas o lista; o bloco
+      // "Com a IA" não existe (listá-lo duplicaria tudo).
+      await expect(page.getByTestId("bloco-ia")).toHaveCount(0);
+      await expect(pessoa.getByText(ROBO).first()).toBeVisible({ timeout: 15_000 });
     }
 
-    // ── AUTOMÁTICO: a outra direção, e ela é a que impede um 'conserto' que
-    // simplesmente esvazie a Fila.
-    // ESTA é a asserção que não depende de nada: a visão do automático pede
-    // exatamente `comando=automatico` nos dois casos, então a separação aqui vale
-    // sempre — e é ela que impede um "conserto" que simplesmente esvazie a Fila.
-    await escolherVisaoDoInbox(page, /Autom/i);
-    await expect(page.getByText(ROBO).first()).toBeVisible({ timeout: 15_000 });
-    await expect(
-      page.getByText(ESPERANDO),
-      "a visão do automático listou uma conversa escalada para humano",
-    ).toHaveCount(0);
+    // Os blocos vêm na ordem: equipe, pessoa e, se houver robô, IA.
+    const ordem = await page.locator('[data-testid^="bloco-"]').evaluateAll((els) =>
+      els.map((el) => el.getAttribute("data-testid")),
+    );
+    expect(ordem).toEqual(temAutomatico ? ["bloco-equipe", "bloco-pessoa", "bloco-ia"] : ["bloco-equipe", "bloco-pessoa"]);
   });
 });

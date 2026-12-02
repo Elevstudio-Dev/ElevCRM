@@ -321,9 +321,11 @@ describe("os filtros em chips", () => {
   it("o menu continua listando TODAS as visões — nenhuma fica invisível", async () => {
     render(<InboxFilters value={VALUE} onChange={onChange} />);
     await userEvent.click(screen.getByTestId("visao-do-inbox"));
-    for (const nome of [/Fila/, /Minhas/, /Todas/, /Grupos/, /Arquivadas/, /Automático/]) {
+    for (const nome of [/Fila/, /Minhas/, /Todas/, /Grupos/, /Arquivadas/, /Aguardando equipe/]) {
       expect(screen.getByRole("menuitem", { name: nome })).toBeInTheDocument();
     }
+    // O automático deixou de ser uma visão: mora no bloco "Com a IA" da Fila (01/12/2026).
+    expect(screen.queryByRole("menuitem", { name: /Autom/ })).not.toBeInTheDocument();
   });
 
   it("escolher uma visão no menu a aplica", async () => {
