@@ -13169,22 +13169,15 @@ end; $$;
 comment on function public.fn_mark_conversation_message is
   'Atualiza agregados da conversa: inbound incrementa unread; outbound zera (respondido).';
 
--- Corrige contadores stale: inbound desde a última resposta do atendente/IA.
-update public.conversations c
-set unread_count_for_assignee = coalesce((
-  select count(*)::integer
-  from public.messages m
-  where m.conversation_id = c.id
-    and m.direction = 'inbound'
-    and m.sent_at > coalesce(c.last_outbound_at, '-infinity'::timestamptz)
-), 0)
-where unread_count_for_assignee <> coalesce((
-  select count(*)::integer
-  from public.messages m
-  where m.conversation_id = c.id
-    and m.direction = 'inbound'
-    and m.sent_at > coalesce(c.last_outbound_at, '-infinity'::timestamptz)
-), 0);
+-- (migration 0161) A migration também RECALCULAVA `unread_count_for_assignee` de todas as
+-- conversas ("inbound desde a última resposta"). Aquilo era um conserto único do passado
+-- (o contador inflava e nunca caía) e NÃO PODE morar neste arquivo: o baseline é reaplicado
+-- a cada `update.sh`, e o recálculo, a cada atualização, desfazia o estado que a equipe
+-- escolheu — conversa lida voltava a "não lida" (a leitura zera o contador, mas há inbound
+-- depois da última resposta, e o recálculo devolvia N) e o "marcar como não lida" à mão
+-- sumia. O contador agora só muda por quem tem o direito: `fn_mark_conversation_message`
+-- (inbound soma, outbound zera), a leitura, a transferência e o "marcar como não lida".
+-- Vigiado por tests/invariants/baseline-nao-recalcula-nao-lidas.test.ts.
 
 notify pgrst, 'reload schema';
 
