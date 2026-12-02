@@ -8,6 +8,12 @@ Se você roda o Elev CRM numa VPS, **leia a seção da versão para a qual está
 
 ## [Não lançado]
 
+## [1.36.0] — 2026-12-02
+
+### Alterado
+
+- **Fila em três blocos: equipe, pessoa e IA** A Fila do Inbox agora mostra, um sob o outro, "Aguardando a resposta da equipe" (o que a IA passou para a equipe e ninguém respondeu, em destaque roxo), "Precisam de uma pessoa" (a fila de sempre, por tempo de espera) e "Com a IA" (as conversas que o automático conduz, para a atendente acompanhar e assumir na hora certa). Os três cabeçalhos aparecem sempre. A visão "Automático" saiu do menu, porque agora ela é o terceiro bloco da Fila; o número da Fila continua contando só quem espera uma pessoa.
+
 ## [1.35.0] — 2026-12-01
 
 ### Adicionado
@@ -3359,7 +3365,8 @@ Primeira versão marcada do Elev CRM. O projeto vinha sendo desenvolvido publica
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.35.0...HEAD
+[Não lançado]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.36.0...HEAD
+[1.36.0]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.35.0...v1.36.0
 [1.35.0]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.34.9...v1.35.0
 [1.34.9]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.34.8...v1.34.9
 [1.34.8]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.34.7...v1.34.8
