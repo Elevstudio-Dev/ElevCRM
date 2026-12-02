@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { ConnectionHealthDot } from "@/components/connections/ConnectionHealthDot";
 import { useAuth } from "@/hooks/auth/AuthProvider";
 import { useT } from "@/hooks/i18n/useT";
+import { abaEstaAtiva } from "@/lib/navigation/aba-ativa";
 import { GRUPO_DAS_CONFIGURACOES, NAV_GROUPS, inventario } from "@/lib/navigation/registry";
 import { Gear } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
@@ -26,7 +27,7 @@ export function MenuCompleto({ onNavigate }: { onNavigate?: () => void }) {
     (g) => g.group.id !== GRUPO_DAS_CONFIGURACOES,
   );
   const configuracoes = NAV_GROUPS.find((g) => g.id === GRUPO_DAS_CONFIGURACOES)?.hub;
-  const ativo = (href: string) => pathname === href || pathname.startsWith(href + "/");
+  const ativo = (href: string) => abaEstaAtiva(pathname, href);
   // Etapas do funil e Marcadores moram em `/app/settings/tenant/*` e são CRM:
   // quando uma delas está aberta, é ELA que acende, e não Configurações junto.
   const algumItemAceso = grupos.some((g) => g.sections.some((s) => s.items.some((i) => ativo(i.href))));

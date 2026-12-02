@@ -25,6 +25,7 @@ import { useReleaseConversation } from "@/hooks/inbox/useReleaseConversation";
 import { useCloseConversation } from "@/hooks/inbox/useCloseConversation";
 import { useResumeAiAttendance } from "@/hooks/inbox/useResumeAiAttendance";
 import { usePauseAiAttendance } from "@/hooks/inbox/usePauseAiAttendance";
+import { useMarcacoesDaConversa } from "@/hooks/inbox/useMarcacoesDaConversa";
 import { useAutomaticoAtivo } from "@/hooks/ai/useAutomaticoAtivo";
 import { OwnerBadge } from "@/components/kanban/OwnerBadge";
 import { comandoDaConversa, ROTULO_DO_MOTIVO } from "@/lib/inbox/comando-da-conversa";
@@ -81,6 +82,7 @@ export function ConversationHeader({ conversation }: Props) {
   const close = useCloseConversation();
   const retomar = useResumeAiAttendance();
   const pausar = usePauseAiAttendance();
+  const marcacoes = useMarcacoesDaConversa();
   // "Existe automático nesta org?" — sem isto o selo afirmava que o robô estava
   // atendendo em instalação que nunca configurou agente nenhum.
   const automaticoDaOrg = useAutomaticoAtivo();
@@ -426,6 +428,27 @@ export function ConversationHeader({ conversation }: Props) {
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
               )}
+              {estaViva &&
+                (conversation.aguardando_equipe_desde ? (
+                  <DropdownMenuItem
+                    data-testid="tirar-de-aguardando-equipe"
+                    disabled={marcacoes.tirarDeAguardandoEquipe.isPending}
+                    onClick={() => marcacoes.tirarDeAguardandoEquipe.mutate({ conversation_id: conversation.id })}
+                  >
+                    {t("Tirar de aguardando equipe")}
+                  </DropdownMenuItem>
+                ) : (
+                  // Mesmo gesto do menu de clique direito da lista: abre um caso à mão, e o selo roxo, a
+                  // aba e o bloco do topo da Fila passam a mostrar a conversa. Aqui também porque no
+                  // celular não há botão direito.
+                  <DropdownMenuItem
+                    data-testid="marcar-aguardando-equipe"
+                    disabled={marcacoes.marcarAguardandoEquipe.isPending}
+                    onClick={() => marcacoes.marcarAguardandoEquipe.mutate({ conversation_id: conversation.id })}
+                  >
+                    {t("Marcar como aguardando equipe")}
+                  </DropdownMenuItem>
+                ))}
               {c?.id && !c.is_anonymized && (
                 // Marcar um dia para a IA voltar a falar com o cliente. Fica aqui também (e não só no painel) porque
                 // abaixo de 1280px o painel não existe. É do CONTATO, não da conversa: por isso não depende de `estaViva`.

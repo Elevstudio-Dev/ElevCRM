@@ -46,7 +46,7 @@ interface Props {
   listQuery: UseInfiniteQueryResult<InfiniteData<ListResponse>, Error>;
   filters: ConversationsFilters;
   selectedId: string | null;
-  onSelect: (id: string) => void;
+  onSelect: (id: string | null) => void;
   /** Optional client-side filter (e.g. only-unread). */
   clientFilter?: (c: ConversationWithContact) => boolean;
   /**
@@ -208,7 +208,7 @@ export function ConversationList({
 interface BlocosProps {
   secoes: readonly SecaoDaLista[];
   selectedId: string | null;
-  onSelect: (id: string) => void;
+  onSelect: (id: string | null) => void;
   clientFilter?: (c: ConversationWithContact) => boolean;
   mostrarCanal: boolean;
   automaticoDaOrg: boolean | undefined;

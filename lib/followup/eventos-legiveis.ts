@@ -439,6 +439,15 @@ export function descreveEvento(
         ...motor,
       };
     case "enrolled_by_case_opened":
+      // Um caso aberto à mão ("marcar como aguardando equipe") não foi pedido pelo agente:
+      // dizer isso na tela da pessoa que o abriu seria desmentir o que ela fez.
+      if (texto(p.source) === "manual") {
+        return {
+          titulo: "Começou porque uma pessoa da equipe marcou a conversa como aguardando a equipe",
+          detalhe: "o caso foi aberto à mão, pelo menu da conversa",
+          ...motor,
+        };
+      }
       return {
         titulo: "Começou porque o agente pediu ajuda de um humano",
         // `source` separa o caso que o agente DECIDIU abrir daquele que uma

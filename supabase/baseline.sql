@@ -7685,7 +7685,7 @@ create table if not exists agent_cases (
   summary text not null,
   blocker text not null,
   context_snapshot jsonb not null default '{}'::jsonb,
-  source text not null default 'agent' check (source in ('agent','guardrail_autofallback')),
+  source text not null default 'agent' check (source in ('agent','guardrail_autofallback','manual')),
   followup_attempts smallint not null default 0,
   opened_at timestamptz not null default now(),
   closed_at timestamptz,
@@ -13306,6 +13306,20 @@ where not (l.source_metadata ? 'tag_anuncio_em')
       )
     )
   );
+
+notify pgrst, 'reload schema';
+
+
+-- ---- o caso que uma pessoa da equipe abre (migration 0236) ----
+--
+-- "Marcar como aguardando equipe" abre um caso (`agent_cases`) — a fonte da verdade
+-- do selo roxo, da aba e do bloco da Fila — e o `source` precisa dizer que foi uma
+-- PESSOA, não o agente nem a trava de segurança. Amplia o vocabulário da constraint;
+-- ela aparece UMA vez aqui (vigiado por tests/unit/baseline-constraint-reconstruida).
+alter table public.agent_cases drop constraint if exists agent_cases_source_check;
+alter table public.agent_cases
+  add constraint agent_cases_source_check
+  check (source in ('agent', 'guardrail_autofallback', 'manual'));
 
 notify pgrst, 'reload schema';
 

@@ -6,7 +6,7 @@ import { apiClient } from "@/lib/api/client";
 export type CaseStatus = "awaiting_human" | "awaiting_lead" | "resolved" | "escalated" | "cancelled";
 
 /** 'guardrail_autofallback' = o caso foi aberto pelo sistema (spec 14) sem a IA pedir explicitamente. */
-export type CaseSource = "agent" | "guardrail_autofallback";
+export type CaseSource = "agent" | "guardrail_autofallback" | "manual";
 
 /** Espelha o CHECK de agent_case_events.kind. */
 export type CaseEventKind =

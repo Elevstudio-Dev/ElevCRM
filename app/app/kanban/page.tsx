@@ -5,6 +5,7 @@ import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { ROLE_RANK } from "@/lib/auth/types";
 import { createClient } from "@/lib/supabase/server";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { destinoDaListaDeFunis } from "@/lib/pipelines/funil-direto";
 import { FunisClient, type FunilDaLista } from "./_client";
 
 export const dynamic = "force-dynamic";
@@ -28,7 +29,11 @@ export const dynamic = "force-dynamic";
  * atalho de platform admin, que as rotas não concedem por padrão): mostrar um
  * botão que o servidor recusaria seria prometer o que não se cumpre.
  */
-export default async function KanbanPickerPage() {
+export default async function KanbanPickerPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ lista?: string | string[] }>;
+}) {
   const user = await requireAuth();
   const activeOrg = await resolveActiveOrg(user);
   if (!activeOrg) redirect("/app");
@@ -42,6 +47,17 @@ export default async function KanbanPickerPage() {
     .order("position");
 
   const funis = (data ?? []) as FunilDaLista[];
+
+  // UM FUNIL SÓ: a lista não tem o que escolher, então "Funis" no menu abre o quadro direto — um clique
+  // a menos todo dia (pedido do dono, 02/12/2026). A lista não some: `?lista=1` a mostra sempre, e é
+  // para onde o "Todos os funis" do quadro aponta — é nela que se cria, renomeia e importa.
+  //
+  // Fica DEPOIS do filtro de organização e de arquivados de propósito: "um funil" é um funil desta
+  // empresa que ainda recebe negócio, não uma linha qualquer que a RLS deixou passar.
+  const { lista } = await searchParams;
+  const direto = destinoDaListaDeFunis(funis, lista);
+  if (direto) redirect(direto);
+
   const podeGerenciar = ROLE_RANK[activeOrg.role] >= ROLE_RANK.manager;
   // Importar planilha é ESCRITA DE OPERAÇÃO, não configuração: quem atende
   // sobe a lista que recebeu. Espelha o `requireRole("agent")` da rota.

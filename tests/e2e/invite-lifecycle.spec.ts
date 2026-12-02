@@ -226,7 +226,7 @@ test.describe("ciclo de vida do convite (ponta a ponta + adversarial)", () => {
     await page.goto("/app/inbox");
     await expect(page.getByText("Selecione uma conversa", { exact: true })).toBeVisible();
 
-    await page.goto("/app/kanban");
+    await page.goto("/app/kanban?lista=1");
     await expect(page.getByRole("heading", { name: "Funis" })).toBeVisible();
   });
 

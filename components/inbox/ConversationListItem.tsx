@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+
 import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
 
 import type { Locale } from "date-fns";
@@ -12,6 +14,7 @@ import { OwnerBadge } from "@/components/kanban/OwnerBadge";
 import { ChipDeSetor } from "@/components/setores/ChipDeSetor";
 import { SeloForaDoFunil } from "@/components/contacts/SeloForaDoFunil";
 import { SeloAguardandoEquipe } from "@/components/inbox/SeloAguardandoEquipe";
+import { MenuDeContextoDaConversa, type PontoDoMenu } from "@/components/inbox/MenuDeContextoDaConversa";
 import { ICONE_DA_MIDIA } from "@/components/inbox/CitacaoResumo";
 import { comandoDaConversa } from "@/lib/inbox/comando-da-conversa";
 import { horaDaLinha, previaDaLinha, type Tique, tiqueDaUltima } from "@/lib/inbox/linha-da-conversa";
@@ -26,7 +29,7 @@ import { phoneForDisplay } from "@/lib/channels/phone-variants";
 interface Props {
   conversation: ConversationWithContact;
   isSelected: boolean;
-  onSelect: (id: string) => void;
+  onSelect: (id: string | null) => void;
   /** Posição 1-based na fila (G5-03). Presente só na visão Fila. */
   queuePosition?: number;
   /**
@@ -140,6 +143,7 @@ export function ConversationListItem({
 }: Props) {
   const localeDaData = useLocaleDeData();
   const t = useT();
+  const [pontoDoMenu, setPontoDoMenu] = useState<PontoDoMenu | null>(null);
   const c = conversation.contacts ?? null;
   const displayName = rotuloDoContato(c);
   const phoneFallback = c?.phone_number ? phoneForDisplay(c.phone_number) : "??";
@@ -220,10 +224,24 @@ export function ConversationListItem({
     Boolean(c?.is_anonymized);
 
   return (
+    <>
     <button
       type="button"
       data-conversation-id={conversation.id}
       onClick={() => onSelect(conversation.id)}
+      // O botão direito abre o menu de ações da conversa SEM abri-la (transferir, lembrar, marcar como
+      // aguardando equipe, marcar como não lida). A tecla de menu e Shift+F10 também chegam aqui, mas
+      // sem coordenadas (0, 0): o menu ancora no meio da linha.
+      onContextMenu={(e) => {
+        e.preventDefault();
+        const caixa = e.currentTarget.getBoundingClientRect();
+        const semPonto = e.clientX === 0 && e.clientY === 0;
+        setPontoDoMenu(
+          semPonto
+            ? { x: caixa.left + caixa.width / 2, y: caixa.top + caixa.height / 2 }
+            : { x: e.clientX, y: e.clientY },
+        );
+      }}
       className={cn(
         // SEM DIVISOR, como o WhatsApp Web de hoje: a separação entre uma conversa e outra é o respiro,
         // e a conversa aberta ganha um BLOCO arredondado (não uma faixa de ponta a ponta). Divisor
@@ -390,5 +408,17 @@ export function ConversationListItem({
         ) : null}
       </div>
     </button>
+    {/* IRMÃO do botão, e não filho: um clique dentro do menu não pode subir até o `onClick` da linha e
+        abrir a conversa. Só existe enquanto há menu aberto (ver `MenuDeContextoDaConversa`). */}
+    {pontoDoMenu ? (
+      <MenuDeContextoDaConversa
+        conversation={conversation}
+        ponto={pontoDoMenu}
+        onFechar={() => setPontoDoMenu(null)}
+        estaAberta={isSelected}
+        onSelect={onSelect}
+      />
+    ) : null}
+    </>
   );
 }

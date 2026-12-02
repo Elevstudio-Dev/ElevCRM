@@ -13,9 +13,12 @@
  *     colunas ao levantar o card e não acompanha rolagem aninhada; rolar no meio do arraste faz o card
  *     "achar" a coluna errada. Fora do arraste, a roda lateral rola o quadro normalmente.
  *
- * ⚠️ O que este arquivo NÃO afirma: que dê para arrastar até uma coluna que está fora da tela. A
- * biblioteca não rola o quadro sozinha (rolagem aninhada) e rolar à mão durante o arraste é justamente o
- * que o caso 4 proíbe. Para etapa fora da tela: rolar o quadro e arrastar, ou marcar como ganho/perdido.
+ *  5. (02/12/2026, pedido do dono) Chegar com o card na borda direita ou esquerda faz o quadro rolar
+ *     SOZINHO, e dá para levar um card da primeira etapa a uma que está fora da tela numa arrastada só.
+ *     A biblioteca não rola o quadro (rolagem aninhada) e rolar à mão durante o arraste é o que o caso 4
+ *     proíbe — então `useRolagemLateralNoArraste` rola por conta própria e entrega à biblioteca o mouse
+ *     no mundo que ela mediu. O que PROVA que isso fecha a conta é o fim da spec: o lead cai, no banco,
+ *     na etapa que estava sob o mouse (a sétima) — e não na que estava ali antes da rolagem.
  *
  * O funil é criado aqui e arquivado no fim — isolado, para não mexer nas contagens dos outros specs. Os
  * dados vão direto no banco com a service role, e o arquivo RECUSA rodar contra qualquer banco que não
@@ -53,7 +56,11 @@ const LEADS_NA_PRIMEIRA = 40; // bem mais do que cabe em 720px de altura
 const LEADS_NA_SEGUNDA = 2;
 
 let pipelineId = "";
+let primeiraEtapaId = "";
 let segundaEtapaId = "";
+// A sétima etapa: fora da tela em 1280 px (cabem ~3 colunas de 320 px) e ainda uma etapa comum — as duas
+// últimas são ganho e perda, que pedem confirmação ao soltar.
+let setimaEtapaId = "";
 
 test.use({ viewport: { width: 1280, height: 720 } });
 test.describe.configure({ mode: "serial" });
@@ -100,7 +107,9 @@ test.beforeAll(async () => {
     (a, b) => Number(a.position) - Number(b.position),
   );
 
+  primeiraEtapaId = ordenadas[0]!.id;
   segundaEtapaId = ordenadas[1]!.id;
+  setimaEtapaId = ordenadas[6]!.id;
 
   const lead = (stageId: string, titulo: string, pos: number) => ({
     organization_id: creds.org_id,
@@ -327,4 +336,110 @@ test("soltar o card em outra coluna move o lead e o movimento persiste", async (
     .toBe(segundaEtapaId);
   await page.reload();
   await expect(colunas(page).nth(1).locator("[data-rfd-draggable-id]")).toHaveCount(LEADS_NA_SEGUNDA + 1);
+});
+
+// ---- 5. a rolagem lateral automática (02/12/2026) ----
+// Estes dois ficam DEPOIS do que move "Rolagem 01": cada um mexe no estado do funil, e o teste de cima
+// assume a primeira coluna intacta. Por isso o lead movido é identificado pelo título, lido do próprio card.
+
+/** O card que está na mão (o único `position: fixed`): onde ele está agora. */
+async function cardNaMao(page: Page) {
+  return page.evaluate(() => {
+    const el = [...document.querySelectorAll<HTMLElement>("[data-rfd-draggable-id]")].find(
+      (e) => getComputedStyle(e).position === "fixed",
+    );
+    if (!el) return null;
+    const b = el.getBoundingClientRect();
+    return { left: b.left, top: b.top };
+  });
+}
+
+/** O título do primeiro card da primeira coluna — o que `levantarOPrimeiroCard` vai pegar. */
+async function tituloDoPrimeiroCard(page: Page): Promise<string> {
+  const card = colunas(page).first().locator("[data-rfd-draggable-id]").first();
+  const rotulo = (await card.getAttribute("aria-label")) ?? "";
+  const titulo = rotulo.replace(/^Lead:\s*/, "");
+  expect(titulo, "não achei o título do primeiro card").not.toBe("");
+  return titulo;
+}
+
+async function etapaDoLead(titulo: string): Promise<string | undefined> {
+  const { data } = await admin
+    .from("crm_leads")
+    .select("stage_id")
+    .eq("pipeline_id", pipelineId)
+    .eq("title", titulo)
+    .maybeSingle();
+  return (data as { stage_id: string } | null)?.stage_id;
+}
+
+test("a borda direita rola o quadro sozinha, e o card cai na etapa que está sob o mouse", async ({ page }) => {
+  await abrirOFunil(page);
+  const titulo = await tituloDoPrimeiroCard(page);
+  const origem = await levantarOPrimeiroCard(page);
+  const quadro = (await page.getByTestId("quadro-do-funil").boundingBox())!;
+  const direita = quadro.x + quadro.width;
+  const altura = quadro.y + 260;
+
+  // A sétima etapa está fora da tela: sem rolagem, o mouse não tem como estar sobre ela.
+  expect((await colunas(page).nth(6).boundingBox())!.x).toBeGreaterThan(direita);
+
+  // Encosta o mouse na borda direita e SEGURA. Nada de rolar à mão: quem anda é o quadro.
+  await page.mouse.move(direita - 14, altura, { steps: 20 });
+  await expect
+    .poll(async () => (await medidas(page)).quadroScrollLeft, {
+      timeout: 15_000,
+      message: "o quadro não rolou sozinho com o mouse na borda direita",
+    })
+    .toBeGreaterThan(300);
+  // A sétima etapa entrou na tela, fora da faixa da borda.
+  await expect
+    .poll(async () => (await colunas(page).nth(6).boundingBox())!.x + 160, { timeout: 15_000 })
+    .toBeLessThan(direita - 180);
+
+  // Sai da faixa: a rolagem para. Espera assentar e mira o meio da sétima etapa, onde ela está AGORA.
+  await page.mouse.move(direita - 220, altura, { steps: 6 });
+  await page.waitForTimeout(250);
+  const alvo = (await colunas(page).nth(6).boundingBox())!;
+  const xAlvo = alvo.x + alvo.width / 2;
+  expect(xAlvo, "a etapa-alvo ficou na faixa de uma das bordas").toBeGreaterThan(quadro.x + 110);
+  expect(xAlvo, "a etapa-alvo ficou na faixa de uma das bordas").toBeLessThan(direita - 110);
+  await page.mouse.move(xAlvo, alvo.y + 200, { steps: 12 });
+  await page.waitForTimeout(250);
+
+  // O card está DEBAIXO DO MOUSE, e não `S` px adiante: é a correção do `translate` (a biblioteca o
+  // desenha no mundo que mediu). Peguei na margem esquerda do card, a 8 px do canto.
+  const mao = (await cardNaMao(page))!;
+  expect(mao, "o card não está na mão").not.toBeNull();
+  expect(Math.abs(mao.left - (xAlvo - 8)), "o card ficou longe do mouse depois da rolagem").toBeLessThan(24);
+
+  await page.mouse.up();
+
+  // O DECISIVO: no banco, o lead está na sétima etapa — a que estava sob o mouse — e não na que estava
+  // ali antes da rolagem. Era esse o defeito que travou a roda lateral durante o arraste.
+  await expect.poll(() => etapaDoLead(titulo), { timeout: 10_000 }).toBe(setimaEtapaId);
+  await expect(colunas(page).nth(6).locator("[data-rfd-draggable-id]")).toHaveCount(1);
+  void origem;
+});
+
+test("cancelar com Esc no meio da rolagem não move o lead e o quadro para de andar", async ({ page }) => {
+  await abrirOFunil(page);
+  const titulo = await tituloDoPrimeiroCard(page);
+  await levantarOPrimeiroCard(page);
+  const quadro = (await page.getByTestId("quadro-do-funil").boundingBox())!;
+
+  await page.mouse.move(quadro.x + quadro.width - 14, quadro.y + 260, { steps: 20 });
+  await expect.poll(async () => (await medidas(page)).quadroScrollLeft, { timeout: 15_000 }).toBeGreaterThan(300);
+
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+
+  // Parou: duas leituras iguais com o mouse AINDA na borda — se a rolagem seguisse viva, mudariam.
+  const a = (await medidas(page)).quadroScrollLeft;
+  await page.waitForTimeout(600);
+  const b = (await medidas(page)).quadroScrollLeft;
+  expect(b, "o quadro continuou andando depois do Esc").toBe(a);
+
+  // O lead não saiu da primeira etapa.
+  expect(await etapaDoLead(titulo)).toBe(primeiraEtapaId);
 });

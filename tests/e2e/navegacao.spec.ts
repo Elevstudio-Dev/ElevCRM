@@ -130,11 +130,26 @@ test.describe("navegação pela barra superior", () => {
     await expect(page.getByRole("heading", { name: "Etapas do funil", level: 1 })).toBeVisible();
   });
 
-  test("e a lista de funis é a aba, com nome próprio", async ({ page }) => {
+  test("e a aba Funis leva ao funil — direto quando só há um — e a lista fica a um clique", async ({ page }) => {
     await loginAdmin(page);
-    await abas(page).getByRole("link", { name: "Funis", exact: true }).click();
-    await page.waitForURL(/\/app\/kanban/);
-    await expect(page.getByRole("heading", { name: "Funis", level: 1 })).toBeVisible();
+    const aba = abas(page).getByRole("link", { name: "Funis", exact: true });
+    await aba.click();
+    // Com UM funil o menu abre o quadro dele; com vários, a lista. A organização de teste pode estar
+    // em qualquer dos dois (outras specs criam e arquivam funis), e o teste vale nos dois.
+    //
+    // NÃO se espera pela URL: `/app/kanban` casa antes de o redirecionamento chegar, e a leitura de
+    // `page.url()` logo depois pegaria o endereço intermediário. Espera-se pela TELA: o título da
+    // lista ou o "Todos os funis" do quadro, o que aparecer.
+    const titulo = page.getByRole("heading", { name: "Funis", level: 1 });
+    const todosOsFunis = page.getByTestId("todos-os-funis");
+    await expect(titulo.or(todosOsFunis)).toBeVisible();
+    if (await todosOsFunis.isVisible()) {
+      // A aba continua acesa dentro do quadro (ele mora em /app/pipelines, outra árvore de rotas).
+      await expect(aba).toHaveAttribute("aria-current", "page");
+      await todosOsFunis.click();
+      await page.waitForURL(/\/app\/kanban\?lista=1/);
+    }
+    await expect(titulo).toBeVisible();
   });
 
   test("a aba IA abre o hub, organizado por jornada", async ({ page }) => {
@@ -280,7 +295,8 @@ test.describe("navegação pela barra superior", () => {
       await expect(gaveta(page).getByRole("link", { name: "Etapas do funil" })).toBeVisible();
 
       await gaveta(page).getByRole("link", { name: "Funis", exact: true }).click();
-      await page.waitForURL(/\/app\/kanban/);
+      // A lista, ou o quadro direto quando a organização tem um funil só.
+      await page.waitForURL(/\/app\/(kanban|pipelines\/)/);
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await expectSemOverflowHorizontal(page, "shell mobile após navegar pelo drawer");
 
