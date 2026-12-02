@@ -118,6 +118,7 @@ import { isStatusSendable } from '../../channels/meta/template-binding';
 import { capabilitiesOf } from '@/lib/channels/capabilities';
 import { renderTemplateBody } from '@/lib/channels/meta/render-template';
 import { sendInBubbles } from './split-message';
+import { MENSAGEM_DE_INBOUND_MAIS_NOVA, inboundMaisNovaQue } from './inbound-mais-nova';
 import type { DisclosureMode } from '../guardrails/disclosure/template';
 import { decidePromise } from '../guardrails/promise/engine';
 import { loadPromiseTable } from '../guardrails/promise/table';
@@ -1091,6 +1092,13 @@ export interface AgentTurnInput {
   channelSessionId: string;
   /** conversa do CRM — destino do send_message. */
   conversationId: string;
+  /**
+   * A mensagem do cliente que DISPAROU este turno. Só o `inbound_turn` a preenche: com ela, o
+   * `send_message` descarta o rascunho se já chegou mensagem mais nova (ver `inbound-mais-nova.ts`).
+   * Ausente (follow-up, resposta de caso) = nenhuma mensagem do cliente disparou o turno, e não há
+   * "mais nova" para esperar.
+   */
+  inboundMessageId?: string;
   /** monta a abertura APÓS o ritual de leitura (inbound vs. bloco temporal do follow-up). */
   buildOpening: (ritual: {
     previous: LeadCheckpointRow | null;
@@ -2176,6 +2184,30 @@ async function executarTurnoDoAgente(
                 'NÃO envie mais nada agora — encerre o turno e espere a resposta do lead.',
             },
           };
+        }
+        // Rascunho velho: chegou mensagem do cliente depois da que disparou este turno. O
+        // turno dela já está na fila e lê a conversa inteira — sair daqui seria responder duas
+        // vezes à mesma coisa. Vale a cada chamada de `send_message`, e falha ABERTA.
+        if (input.inboundMessageId !== undefined) {
+          const maisNova = await inboundMaisNovaQue(
+            pool,
+            { tenantId, conversationId: input.conversationId, inboundMessageId: input.inboundMessageId },
+            (err) =>
+              runLog.warn('conferência de mensagem nova falhou — o envio segue', {
+                error: (err instanceof Error ? err.message : String(err)).slice(0, 160),
+              }),
+          );
+          if (maisNova !== null) {
+            runLog.info('envio descartado — chegou mensagem nova do cliente durante o turno', {
+              inbound_message_id: input.inboundMessageId,
+              inbound_mais_nova_id: maisNova,
+              enviadas_neste_turno: seq,
+            });
+            return {
+              ok: false,
+              error: { code: 'inbound_mais_nova', message: MENSAGEM_DE_INBOUND_MAIS_NOVA },
+            };
+          }
         }
         // F4-04: sinaliza (independente do gate F4-01/F4-08) se ESTA candidata é uma
         // promessa fora de tabela — usado só para correlacionar com o jailbreak no fim do
@@ -3368,6 +3400,7 @@ export function createInboundTurnHandler(deps: InboundTurnDeps) {
     await runAgentTurn(deps, job, pool, ctx, {
       channelSessionId: payload.channel_session_id,
       conversationId: payload.conversation_id,
+      inboundMessageId: payload.inbound_message_id,
       buildOpening: ({
         previous,
         leadState,
