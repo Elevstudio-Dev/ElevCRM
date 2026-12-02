@@ -8,6 +8,16 @@ Se você roda o Elev CRM numa VPS, **leia a seção da versão para a qual está
 
 ## [Não lançado]
 
+## [1.37.0] — 2026-12-02
+
+### Adicionado
+
+- **Inbox: clique com o botão direito na conversa, "marcar como não lida" e "marcar como aguardando equipe"** Na lista do Inbox, o clique com o botão direito numa conversa abre um menu com as ações do dia a dia: transferir (para uma pessoa ou, quando a empresa tem setores, para um setor), lembrar mais tarde, marcar como aguardando equipe e marcar como não lida. As duas marcações também entram no menu "Opções" do cabeçalho da conversa. "Marcar como aguardando equipe" faz a conversa aparecer no bloco roxo do topo da Fila e no selo da lista, como se a IA tivesse passado o pedido para a equipe; quando uma pessoa responde, a marca sai sozinha, e o mesmo menu traz "Tirar de aguardando equipe" para desfazer à mão. "Marcar como não lida" devolve a bolinha de mensagem nova.
+
+### Alterado
+
+- **Funil: abre direto quando só há um, e o quadro rola sozinho nas bordas ao arrastar um card** Quando a empresa tem um funil só, clicar em "Funis" no menu abre direto o quadro dele; a lista de funis (onde se cria, renomeia e importa) continua a um clique, em "Todos os funis" no topo do quadro. Ao arrastar um card, chegar com o mouse perto da borda direita ou esquerda do quadro faz as colunas rolarem sozinhas, para levar o card da primeira à última etapa numa arrastada só. O card cai na coluna que está sob o mouse, não na que estava ali antes da rolagem.
+
 ## [1.36.1] — 2026-12-02
 
 ### Corrigido
@@ -3371,7 +3381,8 @@ Primeira versão marcada do Elev CRM. O projeto vinha sendo desenvolvido publica
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.36.1...HEAD
+[Não lançado]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.37.0...HEAD
+[1.37.0]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.36.1...v1.37.0
 [1.36.1]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.36.0...v1.36.1
 [1.36.0]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.35.0...v1.36.0
 [1.35.0]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.34.9...v1.35.0
