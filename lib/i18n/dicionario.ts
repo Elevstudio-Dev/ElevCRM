@@ -1701,6 +1701,16 @@ export const DICIONARIO: Traducoes = {
     {
       es: "Abierto automáticamente por el sistema — la IA prometió pasar a un humano pero no abrió el caso, así que el sistema lo abrió por ella.",
     },
+  "Todos os funis": { es: "Todos los embudos" },
+  "Marcar como aguardando equipe": { es: "Marcar como esperando al equipo" },
+  "Tirar de aguardando equipe": { es: "Quitar de esperando al equipo" },
+  "Marcar como não lida": { es: "Marcar como no leída" },
+  "Marcar como lida": { es: "Marcar como leída" },
+  "Marcado pela equipe": { es: "Marcado por el equipo" },
+  "Uma pessoa da equipe marcou esta conversa como aguardando a resposta da equipe.": {
+    es: "Una persona del equipo marcó esta conversación como esperando la respuesta del equipo.",
+  },
+  "Como foi marcado": { es: "Cómo se marcó" },
   "O que o cliente precisa": { es: "Qué necesita el cliente" },
   "Por que a IA travou": { es: "Por qué se trabó la IA" },
   "O que você quer fazer?": { es: "¿Qué quieres hacer?" },

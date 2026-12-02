@@ -52,6 +52,14 @@ export function CaseDetail({ caseId }: { caseId: string | null }) {
               {t("Aberto automaticamente")}
             </Badge>
           ) : null}
+          {data.source === "manual" ? (
+            <Badge
+              variant="neutral"
+              title={t("Uma pessoa da equipe marcou esta conversa como aguardando a resposta da equipe.")}
+            >
+              {t("Marcado pela equipe")}
+            </Badge>
+          ) : null}
           <Badge variant={STATUS_BADGE_VARIANT[data.status]}>{t(STATUS_LABEL[data.status])}</Badge>
         </div>
       </header>
@@ -62,7 +70,7 @@ export function CaseDetail({ caseId }: { caseId: string | null }) {
           <p className="mt-1 text-sm">{data.summary}</p>
         </div>
         <div className="rounded-lg border border-border p-3">
-          <p className="text-xs font-medium text-muted-foreground">{t("Por que a IA travou")}</p>
+          <p className="text-xs font-medium text-muted-foreground">{data.source === "manual" ? t("Como foi marcado") : t("Por que a IA travou")}</p>
           <p className="mt-1 text-sm">{data.blocker}</p>
         </div>
       </div>

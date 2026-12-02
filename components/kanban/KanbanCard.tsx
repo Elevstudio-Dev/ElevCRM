@@ -29,6 +29,7 @@ import {
   UploadSimple,
 } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
+import { TRANSLATE_DO_CARD_ARRASTADO } from "@/lib/kanban/rolagem-no-arraste";
 import { KanbanCardActions } from "./KanbanCardActions";
 import { NextActionSlot } from "./NextActionSlot";
 import { ReactivationSlot } from "./ReactivationSlot";
@@ -175,6 +176,15 @@ export function KanbanCard({
           ref={provided.innerRef}
           {...provided.draggableProps}
           {...provided.dragHandleProps}
+          // Enquanto o quadro rola sozinho com o card na mão, a biblioteca o desenha `S` px à direita do
+          // mouse (ver `useRolagemLateralNoArraste`); a variável CSS leva o -S que o devolve. É a
+          // propriedade `translate`, que NÃO é a `transform` que ela escreve no estilo do card. Sem
+          // rolagem a variável vale 0 e nada muda.
+          style={
+            snapshot.isDragging
+              ? { ...provided.draggableProps.style, translate: TRANSLATE_DO_CARD_ARRASTADO }
+              : provided.draggableProps.style
+          }
           // O dnd marca o handle como role="button"; com o menu de ações dentro,
           // isso vira nested-interactive no axe. "group" mantém o foco e o
           // teclado do dnd (tabIndex e handlers continuam vindo do spread) sem

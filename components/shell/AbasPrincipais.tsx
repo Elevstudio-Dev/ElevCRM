@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { ConnectionHealthDot } from "@/components/connections/ConnectionHealthDot";
 import { useAuth } from "@/hooks/auth/AuthProvider";
 import { useT } from "@/hooks/i18n/useT";
+import { abaEstaAtiva } from "@/lib/navigation/aba-ativa";
 import { abasPrincipais } from "@/lib/navigation/registry";
 import { cn } from "@/lib/utils";
 
@@ -28,7 +29,7 @@ export function AbasPrincipais({ className }: { className?: string }) {
   return (
     <nav aria-label={t("Navegação principal")} className={cn("flex items-center gap-1", className)}>
       {abas.map((aba) => {
-        const ativa = pathname === aba.href || pathname.startsWith(aba.href + "/");
+        const ativa = abaEstaAtiva(pathname, aba.href);
         const Icon = aba.icon;
         return (
           <Link

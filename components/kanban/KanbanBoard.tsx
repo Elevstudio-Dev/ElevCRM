@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { DragDropContext, type DropResult } from "@hello-pangea/dnd";
 import { useT } from "@/hooks/i18n/useT";
 import { Card } from "@/components/ui/card";
@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/hooks/auth/AuthProvider";
 import { useConversationTagVocabulary } from "@/hooks/inbox/useConversationTags";
 import { useBoard } from "@/hooks/kanban/useBoard";
+import { useRolagemLateralNoArraste } from "@/hooks/kanban/useRolagemLateralNoArraste";
 import { useMoveCard } from "@/hooks/kanban/useMoveCard";
 import { useAssignableMembers } from "@/hooks/inbox/useAssignableMembers";
 import { useAtRiskLeads } from "@/hooks/leads/useAtRiskLeads";
@@ -174,34 +175,22 @@ export function KanbanBoard({
     [onSelectionChange, selectedLeadIds],
   );
 
-  // ROLAGEM LATERAL TRAVADA ENQUANTO UM CARD É ARRASTADO. A biblioteca de arrastar mede onde cada
-  // coluna está UMA vez, ao levantar o card, e só acompanha a rolagem da lista de cada coluna (que é
-  // o contêiner de rolagem dela) — rolagem aninhada ela documenta como não suportada. Se o quadro
-  // andar para os lados no meio do arraste, o card continua "achando" a coluna que estava ali antes:
-  // medido (Chromium, mouse real): depois de rolar 664px o mouse estava sobre "Em separação" e a
-  // biblioteca seguia dizendo "Aguardando pagamento" — soltar ali moveria o lead para a etapa errada.
-  // Roda e trackpad são o único caminho que sobra durante um arraste (o mouse está ocupado, e o
-  // teclado a própria biblioteca já filtra), então é só eles que se travam. A rolagem VERTICAL da
-  // coluna continua livre: essa a biblioteca acompanha.
-  const arrastando = useRef(false);
-  const desligaTravaLateral = useRef<(() => void) | null>(null);
-  const aoMontarQuadro = useCallback((el: HTMLDivElement | null) => {
-    desligaTravaLateral.current?.();
-    desligaTravaLateral.current = null;
-    if (!el) return;
-    const trava = (e: WheelEvent) => {
-      if (arrastando.current && (e.deltaX !== 0 || e.shiftKey)) e.preventDefault();
-    };
-    // Não-passivo de propósito: `preventDefault` num ouvinte passivo é ignorado em silêncio.
-    el.addEventListener("wheel", trava, { passive: false });
-    desligaTravaLateral.current = () => el.removeEventListener("wheel", trava);
-  }, []);
+  // A ROLAGEM LATERAL DURANTE O ARRASTE, EM DUAS METADES (a história inteira está em
+  // `hooks/kanban/useRolagemLateralNoArraste`):
+  //  - a roda lateral fica TRAVADA enquanto um card está levantado: a biblioteca de arrastar mede onde
+  //    cada coluna está UMA vez, ao levantar, e rolar à mão no meio do arraste faria o card "achar" a
+  //    coluna errada (medido: depois de 664px o mouse estava sobre "Em separação" e ela seguia dizendo
+  //    "Aguardando pagamento" — soltar ali moveria o lead para a etapa errada);
+  //  - o mouse perto da borda esquerda ou direita faz o quadro rolar SOZINHO, e o hook entrega à
+  //    biblioteca o mouse no mundo que ela mediu, para o card cair na coluna que está sob o mouse.
+  // A rolagem VERTICAL da coluna continua livre: essa a biblioteca acompanha.
+  const { aoMontarQuadro, aoComecarArraste, aoTerminarArraste } = useRolagemLateralNoArraste();
 
   const handleDragEnd = useCallback(
     (result: DropResult) => {
       // Todo fim de arraste passa aqui — soltar, cancelar com Esc, soltar fora. Destravar ANTES dos
       // retornos antecipados abaixo, senão cancelar deixaria o quadro travado até o próximo arraste.
-      arrastando.current = false;
+      aoTerminarArraste();
       if (!data || !grouped) return;
       const { source, destination, draggableId } = result;
       if (!destination) return;
@@ -241,7 +230,7 @@ export function KanbanBoard({
         expectedUpdatedAt: lead.updated_at,
       });
     },
-    [data, grouped, moveCard],
+    [data, grouped, moveCard, aoTerminarArraste],
   );
 
   if (isLoading) {
@@ -274,12 +263,7 @@ export function KanbanBoard({
   }
 
   return (
-    <DragDropContext
-      onDragStart={() => {
-        arrastando.current = true;
-      }}
-      onDragEnd={handleDragEnd}
-    >
+    <DragDropContext onDragStart={aoComecarArraste} onDragEnd={handleDragEnd}>
       {/* O QUADRO É A ALTURA QUE SOBRA NA TELA, e só rola para os lados. Antes era `h-full` — 100% da
           página, que já gastou uma parte com título e filtros — e as colunas não tinham teto: os
           cards passavam da borda da coluna e quem rolava era o quadro inteiro, todas as colunas
