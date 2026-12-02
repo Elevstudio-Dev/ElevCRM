@@ -8,6 +8,18 @@ Se você roda o Elev CRM numa VPS, **leia a seção da versão para a qual está
 
 ## [Não lançado]
 
+## [1.38.0] — 2026-12-02
+
+### Adicionado
+
+- **Arquivar pergunta se o cliente foi ganho ou perdido, e o cliente perdido recebe uma despedida automática** O botão **Arquivar** do inbox agora pergunta como o atendimento terminou: **cliente ganho (atendimento finalizado)** ou **cliente perdido**. No perdido, abre a lista de motivos da perda (a mesma do funil) e uma caixa **"Enviar mensagem de despedida ao cliente"**, já marcada, que mostra o texto exato que o cliente vai receber: "Vamos encerrar o seu atendimento por aqui. Se tiver interesse em algum outro momento, é só entrar em contato novamente. Obrigado!". Ganho não envia nada. O desfecho também fecha os negócios abertos do contato (ganho ou perdido, com o motivo).
+
+  **Marcar como perdido no funil** passa a arquivar a conversa do cliente e a mandar a mesma despedida (a caixa também aparece no diálogo do funil, e dá para desmarcá-la).
+
+  A despedida nunca sai para grupos, contatos bloqueados, anonimizados ou marcados como fora do funil, nem para quem nunca escreveu na conversa, e não sai duas vezes em 7 dias. Se ela não puder sair (número desconectado, janela da Meta fechada), a conversa fica arquivada do mesmo jeito e a tela avisa.
+
+  **Conversa arquivada reabre sozinha quando o cliente escreve de novo** (até aqui nada reabria: o cliente escrevia numa conversa que ninguém via na fila). Vale só para conversas individuais e só para mensagem nova; importar histórico antigo não reabre nada. Migration 0237, aditiva.
+
 ## [1.37.0] — 2026-12-02
 
 ### Adicionado
@@ -3381,7 +3393,8 @@ Primeira versão marcada do Elev CRM. O projeto vinha sendo desenvolvido publica
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.37.0...HEAD
+[Não lançado]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.38.0...HEAD
+[1.38.0]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.37.0...v1.38.0
 [1.37.0]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.36.1...v1.37.0
 [1.36.1]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.36.0...v1.36.1
 [1.36.0]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.35.0...v1.36.0
