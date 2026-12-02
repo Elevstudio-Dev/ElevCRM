@@ -8,6 +8,12 @@ Se você roda o Elev CRM numa VPS, **leia a seção da versão para a qual está
 
 ## [Não lançado]
 
+## [1.36.1] — 2026-12-02
+
+### Corrigido
+
+- **Atualizar o sistema não devolve mais conversa lida para "não lida"** A cada atualização da VPS, o banco refazia o número de mensagens não lidas de todas as conversas, contando as que o cliente mandou depois da última resposta. Quem já tinha aberto e lido uma dessas conversas via o contador voltar, e o "marcar como não lida" feito à mão numa conversa já respondida sumia. O número agora só muda quando acontece algo de verdade: mensagem nova do cliente soma, resposta da equipe zera, abrir a conversa lê, e marcar como não lida acende.
+
 ## [1.36.0] — 2026-12-02
 
 ### Alterado
@@ -3365,7 +3371,8 @@ Primeira versão marcada do Elev CRM. O projeto vinha sendo desenvolvido publica
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.36.0...HEAD
+[Não lançado]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.36.1...HEAD
+[1.36.1]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.36.0...v1.36.1
 [1.36.0]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.35.0...v1.36.0
 [1.35.0]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.34.9...v1.35.0
 [1.34.9]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.34.8...v1.34.9
