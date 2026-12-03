@@ -8,6 +8,12 @@ Se você roda o Elev CRM numa VPS, **leia a seção da versão para a qual está
 
 ## [Não lançado]
 
+## [1.38.2] — 2026-12-03
+
+### Corrigido
+
+- **Quando o áudio não grava ou não sobe, a tela diz o motivo em vez de "Erro inesperado"** Ao gravar um áudio pelo CRM, qualquer problema com o microfone (permissão bloqueada no navegador, microfone ausente, em uso por outro programa, navegador sem gravador, página sem conexão segura) aparecia apenas como "Erro inesperado. Tente novamente.", sem dizer o que fazer. Agora a mensagem explica o motivo e como resolver (por exemplo, permitir o microfone no cadeado ao lado do endereço). O envio do arquivo de áudio também passa a avisar com clareza quando falta conexão com o servidor ou quando o servidor responde algo fora do esperado, com o código da resposta para o suporte.
+
 ## [1.38.1] — 2026-12-03
 
 ### Corrigido
@@ -3399,7 +3405,8 @@ Primeira versão marcada do Elev CRM. O projeto vinha sendo desenvolvido publica
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.38.1...HEAD
+[Não lançado]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.38.2...HEAD
+[1.38.2]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.38.1...v1.38.2
 [1.38.1]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.38.0...v1.38.1
 [1.38.0]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.37.0...v1.38.0
 [1.37.0]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.36.1...v1.37.0
