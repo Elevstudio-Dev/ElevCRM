@@ -8,6 +8,12 @@ Se você roda o Elev CRM numa VPS, **leia a seção da versão para a qual está
 
 ## [Não lançado]
 
+## [1.38.1] — 2026-12-03
+
+### Corrigido
+
+- **A IA não responde mais duas vezes à mesma mensagem quando o cliente escreve de novo enquanto ela está respondendo** Quando o cliente mandava duas mensagens em sequência ("Ok" e, segundos depois, "Ok obrigado"), a IA começava a responder à primeira e, com a segunda já chegando, dois trabalhos respondiam à mesma coisa, às vezes com o mesmo texto. Agora, antes de enviar cada mensagem, a IA confere se o cliente escreveu de novo: se sim, descarta o rascunho velho e quem responde, uma vez só e lendo a conversa inteira, é o trabalho da mensagem mais nova. O que a IA já tinha enviado fica; só o que ainda não saiu é descartado.
+
 ## [1.38.0] — 2026-12-02
 
 ### Adicionado
@@ -3393,7 +3399,8 @@ Primeira versão marcada do Elev CRM. O projeto vinha sendo desenvolvido publica
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.38.0...HEAD
+[Não lançado]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.38.1...HEAD
+[1.38.1]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.38.0...v1.38.1
 [1.38.0]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.37.0...v1.38.0
 [1.37.0]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.36.1...v1.37.0
 [1.36.1]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.36.0...v1.36.1
