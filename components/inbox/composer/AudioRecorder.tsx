@@ -1,11 +1,13 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { useT } from "@/hooks/i18n/useT";
 
 import { Button } from "@/components/ui/button";
 import { Microphone, PaperPlaneTilt, Trash } from "@/lib/ui/icons";
 import { useSendMessage } from "@/hooks/inbox/useSendMessage";
 import { useUploadMedia } from "@/hooks/inbox/useUploadMedia";
+import { motivoDoErroDoGravador } from "@/lib/messaging/media/erro-do-gravador";
 
 const PREFERRED_MIMES = ["audio/ogg;codecs=opus", "audio/webm;codecs=opus"];
 
@@ -57,6 +59,14 @@ export function AudioRecorder({ conversationId, disabled }: Props) {
     if (startingRef.current || recording) return;
     startingRef.current = true;
     try {
+      // Dois motivos que não vêm como erro do navegador: a página sem https (o `mediaDevices` nem existe) e um
+      // navegador sem `MediaRecorder`. Viram erro com nome próprio para a mesma tradução em frase.
+      if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+        throw Object.assign(new Error("sem mediaDevices"), { name: "ConexaoInsegura" });
+      }
+      if (typeof MediaRecorder === "undefined") {
+        throw Object.assign(new Error("sem MediaRecorder"), { name: "GravadorIndisponivel" });
+      }
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
       const mime = pickMime();
@@ -94,11 +104,12 @@ export function AudioRecorder({ conversationId, disabled }: Props) {
       recorderRef.current = rec;
       rec.start();
       setRecording(true);
-    } catch {
+    } catch (err) {
       cleanupStream();
-      // permissão negada / sem mic — não gravar é o estado final; toast simples
-      const { showApiError } = await import("@/components/feedback/ApiErrorToast");
-      showApiError(new Error(t("Não consegui acessar o microfone. Verifique a permissão do navegador.")));
+      setRecording(false);
+      // Não gravar é o estado final, e a pessoa precisa saber POR QUÊ. Antes isto ia para `showApiError` com um
+      // `Error` comum, que só sabe falar de `ApiError`: saía "Erro inesperado" e o motivo se perdia.
+      toast.error(motivoDoErroDoGravador(err, t));
     } finally {
       startingRef.current = false;
     }

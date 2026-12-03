@@ -7329,6 +7329,12 @@ export const DICIONARIO: Traducoes = {
   "Ninguém esperando uma pessoa agora.": { es: "Nadie esperando a una persona ahora." },
   "Com a IA": { es: "Con la IA" },
   "Nenhuma conversa com a IA agora.": { es: "Ninguna conversación con la IA ahora." },
+  "O navegador bloqueou o microfone. Clique no cadeado ao lado do endereço, permita o microfone e tente de novo.": { es: "El navegador bloqueó el micrófono. Haga clic en el candado junto a la dirección, permita el micrófono e inténtelo de nuevo." },
+  "Nenhum microfone foi encontrado neste computador.": { es: "No se encontró ningún micrófono en este equipo." },
+  "O microfone está em uso por outro programa. Feche-o e tente de novo.": { es: "El micrófono está en uso por otro programa. Ciérrelo e inténtelo de nuevo." },
+  "Este navegador não grava áudio. Use o Chrome ou o Edge.": { es: "Este navegador no graba audio. Use Chrome o Edge." },
+  "O navegador só libera o microfone em conexão segura (https).": { es: "El navegador solo habilita el micrófono en una conexión segura (https)." },
+  "Não consegui iniciar a gravação.": { es: "No pude iniciar la grabación." },
   "A IA passou para a equipe": { es: "La IA pasó al equipo" },
 };
 
