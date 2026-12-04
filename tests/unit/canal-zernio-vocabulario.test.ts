@@ -34,6 +34,9 @@ describe("capabilities do canal intermediado", () => {
       voiceNote: "opus-only",
       groups: "limited",
       costPerMessage: true,
+      // Editar e mandar localização são do canal por QR; o oficial/intermediado não declara nenhum dos dois.
+      canEditMessage: false,
+      canSendLocation: false,
     });
   });
 
@@ -123,8 +126,8 @@ describe("o envelope carrega a thread do provider", () => {
     expect(convSelect, "falta a coluna no select da conversa").toContain(
       "provider_conversation_id",
     );
-    // QUATRO desde que o cartão de contato passou a sair pelo canal: texto,
-    // mídia, modelo e contato. O número é conferido, e não `>= 1`, justamente
+    // CINCO desde que a localização passou a sair pelo canal: texto, mídia,
+    // modelo, contato e localização (antes, quatro). O número é conferido, e não `>= 1`, justamente
     // para obrigar quem acrescenta um call site novo a DECIDIR se ele também
     // carrega a thread — foi assim que este caso pegou a rama de modelo, que a
     // princípio não precisaria dela mas precisa quando o provider reaproveita a
@@ -136,8 +139,8 @@ describe("o envelope carrega a thread do provider", () => {
     const passagens = [...fonte.matchAll(/providerConversationId:\s*c\.provider_conversation_id/g)];
     expect(
       passagens.length,
-      "todos os call sites (texto, mídia, modelo e contato) precisam passar",
-    ).toBe(4);
+      "todos os call sites (texto, mídia, modelo, contato e localização) precisam passar",
+    ).toBe(5);
   });
 });
 

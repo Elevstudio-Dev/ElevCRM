@@ -13,6 +13,7 @@ import type { Actor, HandlerCtx } from "@/lib/api/handlers/types";
 import { audit } from "@/lib/audit";
 import {
   CHANNEL_SESSION_REF_COLUMNS,
+  capabilitiesOf,
   DEFAULT_CHANNEL_PROVIDER,
   getAdapter,
   resolveSessionRef,
@@ -21,6 +22,7 @@ import {
 import { ARCHIVED_AT, queryTolerantToMissingArchived } from "@/lib/channels/archived";
 import { conferirDefinicao } from "@/lib/channels/conferir-definicao";
 import { prepararMencoesDeGrupo, type MencoesDeGrupoPreparadas } from "@/lib/mencoes/grupo";
+import type { LocalizacaoDaMensagem } from "@/lib/inbox/localizacao";
 import { isMediaPathOwnedBy } from "@/lib/messaging/media/upload-validation";
 import {
   buildVcard,
@@ -235,6 +237,8 @@ function previewFrom(input: {
 }): string {
   if (input.body) return input.body.slice(0, 280);
   if (input.media_url || input.media_storage_path) return `[${input.type ?? "media"}]`;
+  // Localização sem nome de lugar: "[location]", como a mídia — e não uma linha vazia na lista.
+  if (input.type === "location") return "[location]";
   return "";
 }
 
@@ -479,6 +483,31 @@ export async function sendMessageHandler(
     unknown
   >;
 
+  // ─── LOCALIZAÇÃO ───────────────────────────────────────────────────────────
+  //
+  // Só o canal que SABE mandar um ponto no mapa recebe o pedido: mandar "-8.04, -34.87" como texto seria entregar
+  // outra coisa ao cliente. A pergunta é pela capability, não pelo nome do canal. A coordenada fica em
+  // `metadata.location` (o que a bolha lê) e o nome do lugar vira o corpo (o que a lista e a citação mostram).
+  let localizacaoDoEnvio: LocalizacaoDaMensagem | null = null;
+  if (input.type === "location" && input.location) {
+    if (!capabilitiesOf(c.channel_sessions?.provider ?? DEFAULT_CHANNEL_PROVIDER).canSendLocation) {
+      throw new ApiError(
+        422,
+        "location_not_supported",
+        undefined,
+        ctx.requestId,
+        "Este canal não envia localização.",
+      );
+    }
+    localizacaoDoEnvio = {
+      latitude: input.location.latitude,
+      longitude: input.location.longitude,
+      name: input.location.name ?? null,
+      address: null,
+      live: false,
+    };
+  }
+
   const insertRow = {
     organization_id: c.organization_id,
     // Guardado mesmo quando o canal não sabe citar: o fio existe no NOSSO
@@ -490,7 +519,7 @@ export async function sendMessageHandler(
     type: input.type,
     direction: "outbound" as const,
     status: "queued",
-    body: input.body ?? null,
+    body: input.body ?? localizacaoDoEnvio?.name ?? null,
     media_url: input.media_url ?? null,
     media_mime: input.media_mime ?? null,
     media_storage_path: input.media_storage_path ?? null,
@@ -500,6 +529,8 @@ export async function sendMessageHandler(
     sent_at: now,
     metadata: {
       ...metadataDoCliente,
+      // `location` é do SERVIDOR (validada acima): a do `metadata` que o cliente mandar não vale.
+      ...(localizacaoDoEnvio ? { location: localizacaoDoEnvio } : { location: undefined }),
       ...(mencoesDoGrupo && mencoesDoGrupo.gravar.length > 0 ? { mentions: mencoesDoGrupo.gravar } : {}),
       ...(ctx.actor.type === "ai_agent" ? { ai_actor_id: ctx.actor.id } : {}),
     },
@@ -673,6 +704,19 @@ export async function sendMessageHandler(
           // cópia guardada no envio, que poderia divergir da linha.
           replyToExternalId: citada?.external_id ?? null,
         }));
+      } else if (input.type === "location" && localizacaoDoEnvio) {
+        ({ externalId } = await adapter.send({
+          organizationId: ctx.organization_id,
+          sessionRef: resolveSessionRef(c.channel_sessions),
+          to: chatId,
+          providerConversationId: c.provider_conversation_id,
+          kind: "location",
+          location: {
+            latitude: localizacaoDoEnvio.latitude,
+            longitude: localizacaoDoEnvio.longitude,
+            name: localizacaoDoEnvio.name,
+          },
+        }));
       } else if (input.type === "contact") {
         const sc = outboundMetadata.shared_contact as
           | { name: string; phone_number: string }
@@ -803,7 +847,7 @@ export async function sendMessageHandler(
     last_outbound_at: now,
     last_message_at: now,
     last_message_preview: previewFrom({
-      body: input.body,
+      body: input.body ?? input.location?.name,
       media_url: input.media_url,
       media_storage_path: input.media_storage_path,
       type: input.type,

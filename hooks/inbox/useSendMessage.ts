@@ -13,6 +13,8 @@ interface SendArgs {
   media_storage_path?: string;
   media_size_bytes?: number;
   type?: string;
+  /** Só em `type: "location"`: o ponto no mapa (o servidor valida e guarda em `metadata.location`). */
+  location?: { latitude: number; longitude: number; name?: string };
   /**
    * Definição aprovada — o caminho de volta quando a janela de 24h fechou. A
    * rota já aceitava estes campos; só o front nunca os mandava, então não havia
@@ -43,7 +45,7 @@ export function useSendMessage() {
     mutationFn: async (input: SendArgs) =>
       apiClient.post<{ data: Message }>("/api/v1/messages", input),
     onMutate: async (args) => {
-      if (args.media_storage_path || args.media_url || args.type === "contact") return {};
+      if (args.media_storage_path || args.media_url || args.type === "contact" || args.type === "location") return {};
 
       const queryKey = ["messages", args.conversation_id];
       await qc.cancelQueries({ queryKey });

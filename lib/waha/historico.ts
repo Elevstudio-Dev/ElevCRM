@@ -18,6 +18,7 @@ import type { WahaClient } from "./client";
 import { wahaPayloadSchema } from "./envelope";
 import { bareWaMessageId, chatIdFromWaMessageId } from "./message-id";
 import { bodyOf, mediaMimeOf, notifyNameOf, resolveMessageType } from "./payload";
+import { extrairLocalizacao, rotuloDaLocalizacao } from "./localizacao";
 
 /** Itens por página. O WAHA aceita mais, mas página grande demais estoura o teto de tempo da chamada. */
 export const TAMANHO_DA_PAGINA = 100;
@@ -55,9 +56,10 @@ export function mensagemDoHistorico(cru: unknown, chatId: string): MensagemDoHis
   const tipo = resolveMessageType(p);
   if (tipo === "reaction") return null;
 
-  const texto = bodyOf(p);
+  const localizacao = extrairLocalizacao(p);
+  const texto = bodyOf(p) || (localizacao ? rotuloDaLocalizacao(localizacao) : null);
   const temMidia = Boolean(p.hasMedia || p.media || p.mediaUrl);
-  if (!texto && !temMidia) return null;
+  if (!texto && !temMidia && !localizacao) return null;
 
   const saida = p.fromMe === true;
   // Anúncio é do que a PESSOA mandou: a nossa resposta nunca é o clique.
@@ -68,13 +70,14 @@ export function mensagemDoHistorico(cru: unknown, chatId: string): MensagemDoHis
     idsEquivalentes: idsEquivalentes(p.id, chatId),
     direcao: saida ? "outbound" : "inbound",
     enviadaEm: new Date(p.timestamp * 1000).toISOString(),
-    tipo,
+    tipo: localizacao ? "location" : tipo,
     texto,
     temMidia,
     mediaMime: mediaMimeOf(p),
     ack: typeof p.ack === "number" ? p.ack : null,
     nomeDoContato: saida ? null : notifyNameOf(p),
     anuncio,
+    localizacao,
   };
 }
 

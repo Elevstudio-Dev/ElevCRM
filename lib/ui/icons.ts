@@ -147,4 +147,8 @@ export {
   ArrowLeft,
   ArrowCounterClockwise,
   Megaphone,
+  // localização enviada pelo inbox; ligações na conversa
+  Crosshair,
+  PhoneIncoming,
+  PhoneDisconnect,
 } from "@phosphor-icons/react/dist/ssr";

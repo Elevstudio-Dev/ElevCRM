@@ -60,6 +60,8 @@ const NOWEB_MESSAGE_KEY_TYPE: Record<string, string> = {
   documentMessage: "document",
   documentWithCaptionMessage: "document",
   contactMessage: "contact",
+  locationMessage: "location",
+  liveLocationMessage: "location",
 };
 
 export function resolveMessageType(p: WahaPayload): string {

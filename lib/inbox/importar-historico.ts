@@ -113,6 +113,7 @@ function linhaDaMensagem(alvo: AlvoDaImportacao, m: MensagemDoHistorico) {
     delivered_at: status === "sent" ? null : m.enviadaEm,
     metadata: {
       historico_importado: true,
+      ...(m.localizacao ? { location: m.localizacao } : {}),
       ...(m.anuncio ? { anuncio: marcaDeAnuncio(m.anuncio) } : {}),
       ...(m.temMidia ? { midia_nao_importada: true } : {}),
     },

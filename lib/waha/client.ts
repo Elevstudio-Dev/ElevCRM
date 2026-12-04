@@ -698,6 +698,57 @@ export class WahaClient {
     return res.json();
   }
 
+  /**
+   * Manda uma localização (`POST /api/sendLocation`). `title` é o nome que aparece sobre o ponto; só vai quando existe.
+   * Mesmo contrato de erro do cartão de contato: `waha_<status>: <corpo curto>`.
+   */
+  async sendLocation(
+    session: string,
+    chatId: string,
+    latitude: number,
+    longitude: number,
+    title?: string | null,
+  ): Promise<unknown> {
+    const res = await this.fetchComTeto(`${this.baseUrl}/api/sendLocation`, {
+      method: "POST",
+      headers: {
+        "X-Api-Key": this.apiKey,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ session, chatId, latitude, longitude, ...(title ? { title } : {}) }),
+    });
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      throw new Error(`waha_${res.status}: ${body.slice(0, 200)}`);
+    }
+    return res.json();
+  }
+
+  /**
+   * Troca o texto de uma mensagem NOSSA já enviada (`PUT /api/{session}/chats/{chatId}/messages/{messageId}`).
+   *
+   * O `messageId` é o composto `true_<chat>_<id>` (a mensagem é `fromMe`); o `@` do chat e do id vai codificado.
+   * Lança `waha_edit_<status>: <corpo curto>` quando o WhatsApp recusa — quem chama NÃO pode marcar a linha como
+   * editada nesse caso. Link preview fica desligado: quem edita quer trocar palavras, não gerar um cartão novo.
+   */
+  async editMessage(session: string, chatId: string, messageId: string, text: string): Promise<void> {
+    const url =
+      `${this.baseUrl}/api/${encodeURIComponent(session)}/chats/${encodeURIComponent(chatId)}` +
+      `/messages/${encodeURIComponent(messageId)}`;
+    const res = await this.fetchComTeto(url, {
+      method: "PUT",
+      headers: {
+        "X-Api-Key": this.apiKey,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ text, linkPreview: false }),
+    });
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      throw new Error(`waha_edit_${res.status}: ${body.slice(0, 200)}`);
+    }
+  }
+
   async sendMedia(
     session: string,
     chatId: string,

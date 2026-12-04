@@ -67,6 +67,10 @@ describe("a assinatura de eventos do canal por QR", () => {
         "message.ack.group",
         "message.edited",
         "message.revoked",
+        // As ligações aparecem na conversa (migration 0238); sem estes três o CRM nunca fica sabendo que o cliente ligou.
+        "call.received",
+        "call.accepted",
+        "call.rejected",
         "session.status",
         "state.change",
       ]) {

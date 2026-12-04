@@ -7,6 +7,7 @@
  */
 import { z } from "zod";
 import { COMANDOS_DO_BANCO, type ComandoDoBanco } from "@/lib/inbox/comando-da-conversa";
+import { coordenadasValidas } from "@/lib/inbox/localizacao";
 import { mencoesDeGrupoPedidasSchema } from "@/lib/mencoes/grupo";
 
 /**
@@ -102,9 +103,24 @@ export const sendMessageSchema = z
      * quem o canal avisa. Ver `lib/mencoes/grupo.ts`.
      */
     mentions: mencoesDeGrupoPedidasSchema,
+    /**
+     * Só em `type: "location"`: o ponto no mapa. `name` é o título que o destinatário vê sobre ele. A latitude e a
+     * longitude são conferidas de novo no `refine` (fora o ponto (0, 0), que é o "sem GPS" de quem não tem
+     * localização — mandá-lo como se fosse o endereço do cliente é pior que recusar).
+     */
+    location: z
+      .object({
+        latitude: z.number().min(-90).max(90),
+        longitude: z.number().min(-180).max(180),
+        name: z.string().trim().min(1).max(200).optional(),
+      })
+      .optional(),
   })
   .refine(
     (d) => {
+      if (d.type === "location") {
+        return !!d.location && coordenadasValidas(d.location.latitude, d.location.longitude);
+      }
       if (d.type === "contact") {
         const id = d.metadata?.shared_contact_id;
         if (typeof id === "string" && id.length > 0) return true;
@@ -119,12 +135,19 @@ export const sendMessageSchema = z
     },
     {
       message:
-        "body, media_url, media_storage_path, metadata.shared_contact_id or metadata.shared_contact.phone_number required",
+        "body, media_url, media_storage_path, metadata.shared_contact_id, metadata.shared_contact.phone_number or location (type location) required",
       path: ["body"],
     },
   );
 
 export type SendMessageInput = z.infer<typeof sendMessageSchema>;
+
+/** PATCH /messages/[id] — só o texto novo. Quem pode editar e até quando é de `lib/messaging/editar.ts`. */
+export const editMessageSchema = z.object({
+  body: z.string().trim().min(1).max(4096),
+});
+
+export type EditMessageInput = z.infer<typeof editMessageSchema>;
 
 /**
  * Encaminhar mensagens de UMA conversa para até 5 outras. Os tetos moram em

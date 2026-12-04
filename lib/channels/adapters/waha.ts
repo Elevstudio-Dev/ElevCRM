@@ -238,7 +238,15 @@ export const wahaAdapter: ChannelAdapter = {
     // no `sendText`, e mandá-lo nos outros seria pedir para a API ignorar em
     // silêncio, que é como se perde uma feature sem ninguém notar.
     let res: unknown;
-    if (envelope.kind === "contact" && envelope.contact) {
+    if (envelope.kind === "location" && envelope.location) {
+      res = await client.sendLocation(
+        envelope.sessionRef,
+        to,
+        envelope.location.latitude,
+        envelope.location.longitude,
+        envelope.location.name,
+      );
+    } else if (envelope.kind === "contact" && envelope.contact) {
       const resolvedId = await resolveWhatsappIdForContactCard(
         client,
         envelope.sessionRef,
@@ -271,5 +279,34 @@ export const wahaAdapter: ChannelAdapter = {
     }
 
     return { externalId: parseWahaMessageId(res) };
+  },
+
+  /**
+   * Troca o texto de uma mensagem nossa. O id que o envio gravou costuma ser o cru (`3EB0…`), e o WAHA acha a
+   * mensagem pelo composto (`true_<chat>_<id>`); o que o webhook gravou já é composto. Tenta, em ordem, o que
+   * está gravado e o composto montado — a primeira que o WAHA aceitar vale, e se nenhuma valer o ÚLTIMO erro sobe
+   * (quem chama não marca a linha como editada).
+   */
+  async editMessage(input: {
+    sessionRef: string;
+    recipient: string;
+    externalId: string;
+    text: string;
+  }): Promise<void> {
+    const client = getWahaClient();
+    if (!client) throw new Error("waha_not_configured");
+    const to = await resolveCanonicalCusChatId(client, input.sessionRef, input.recipient);
+    const bare = bareWaMessageId(input.externalId);
+    const candidatos = [...new Set([`true_${to}_${bare}`, input.externalId])];
+    let ultimoErro: unknown = null;
+    for (const id of candidatos) {
+      try {
+        await client.editMessage(input.sessionRef, to, id, input.text);
+        return;
+      } catch (err) {
+        ultimoErro = err;
+      }
+    }
+    throw ultimoErro instanceof Error ? ultimoErro : new Error("waha_edit_failed");
   },
 };

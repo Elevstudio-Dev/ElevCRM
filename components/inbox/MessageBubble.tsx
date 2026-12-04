@@ -3,7 +3,7 @@
 import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
 import { format } from "date-fns";
 import { useT } from "@/hooks/i18n/useT";
-import { ArrowBendUpLeft, Check, Checks, Clock, Megaphone, Robot, ShareFat, WarningOctagon } from "@/lib/ui/icons";
+import { ArrowBendUpLeft, Check, Checks, Clock, Megaphone, PencilSimple, Robot, ShareFat, WarningOctagon } from "@/lib/ui/icons";
 import { marcaDeAnuncioDaMensagem } from "@/lib/leads/atribuicao-de-anuncio";
 import { useDeslizarParaResponder } from "@/hooks/inbox/useDeslizarParaResponder";
 import { ficouNaFila, motivoDaFila, type MotivoDaFila } from "@/lib/inbox/fila-do-envio";
@@ -27,6 +27,8 @@ const NOME_DO_TIPO: Record<string, string> = {
 import { CitationButton } from "@/components/ai/CitationButton";
 import { MediaRenderer } from "@/components/inbox/media/MediaRenderer";
 import { ContactCard } from "@/components/inbox/media/ContactCard";
+import { LocationCard } from "@/components/inbox/media/LocationCard";
+import { localizacaoDaMensagem } from "@/lib/inbox/localizacao";
 import {
   extractCitations,
   isAiGeneratedMessage,
@@ -48,6 +50,11 @@ interface Props {
   destacada?: boolean;
   /** Começar a ENCAMINHAR a partir desta mensagem (botão ao passar o mouse; toque longo no celular). */
   onEncaminhar?: (m: Message) => void;
+  /**
+   * Corrigir o texto desta mensagem. Quem monta só passa quando `podeEditar` diz que dá (nossa, texto, enviada, dentro
+   * dos 15 min, canal que edita): sem a função, a bolha não mostra o lápis — não promete um clique que a rota recusaria.
+   */
+  onEditar?: (m: Message) => void;
   /**
    * Modo de seleção (encaminhar): a bolha ganha a caixa de marcar e tocar nela alterna a marca. Fora
    * dele (`undefined`) nada muda. `motivo` diz por que uma mensagem não pode ser marcada.
@@ -172,6 +179,7 @@ export function MessageBubble({
   onIrParaMensagem,
   destacada,
   onEncaminhar,
+  onEditar,
   selecao,
   primeiraDoGrupo = true,
   nomesDeParticipantes,
@@ -197,6 +205,24 @@ export function MessageBubble({
     responderDisponivel ? () => onResponder!(message) : undefined,
     podeComecarAEncaminhar ? () => onEncaminhar!(message) : undefined,
   );
+  // Editar: o lápis, só nas NOSSAS bolhas que ainda podem ser editadas. Mesma regra de visibilidade do encaminhar
+  // (escondido onde há hover, sempre visível no toque).
+  const botaoEditar = onEditar ? (
+    <button
+      type="button"
+      onClick={() => onEditar(message)}
+      aria-label={t("Editar esta mensagem")}
+      data-testid="botao-editar-mensagem"
+      className={cn(
+        "rounded-md p-1 text-muted-foreground transition-opacity hover:bg-muted",
+        "opacity-100 [@media(hover:hover)]:opacity-0",
+        "[@media(hover:hover)]:group-hover:opacity-100 focus-visible:opacity-100",
+      )}
+    >
+      <PencilSimple size={14} />
+    </button>
+  ) : null;
+
   // Encaminhar pelo mouse: um botão ao lado do de responder. No toque ele não aparece (o toque longo é o
   // caminho): dois ícones por bolha num telefone espremeriam o texto.
   const botaoEncaminhar = podeComecarAEncaminhar ? (
@@ -220,6 +246,9 @@ export function MessageBubble({
   const naFila = ficouNaFila(message);
   const hasMedia = Boolean(message.media_url || message.media_storage_path);
   const isContact = message.type === "contact";
+  // Localização com coordenada válida: o cartão mostra nome, endereço e o link do mapa — o corpo (que é só o
+  // nome do lugar) não precisa aparecer de novo. Sem coordenada válida a bolha mostra o texto de sempre.
+  const localizacao = message.type === "location" ? localizacaoDaMensagem(message.metadata) : null;
   // Figurinha sem caption: sem moldura de bolha (padrão WhatsApp).
   const isBareSticker = hasMedia && message.type === "sticker" && !message.body;
   // Apagada pelo autor ("apagar para todos"). A linha continua no histórico —
@@ -333,6 +362,7 @@ export function MessageBubble({
         quando o mouse entra. Em telas de toque não há hover — por isso
         `focus-visible` também revela, e o teclado alcança.
       */}
+      {isOutbound && botaoEditar}
       {isOutbound && botaoEncaminhar}
       {responderDisponivel && isOutbound && (
         <button
@@ -479,6 +509,8 @@ export function MessageBubble({
               </div>
             )}
 
+            {localizacao && <LocationCard localizacao={localizacao} />}
+
             {midiaNaoImportada && !hasMedia && (
               // O histórico traz a linha, não o arquivo: sem esta frase a bolha ficaria vazia e pareceria bug.
               <p className={cn("text-xs italic opacity-70", message.body && "mb-1")} data-testid="midia-nao-importada">
@@ -486,7 +518,7 @@ export function MessageBubble({
               </p>
             )}
 
-            {message.body && !isContact && (
+            {message.body && !isContact && !localizacao && (
               <p className="leading-snug">
                 {/* Quem foi marcado com @ num grupo aparece em destaque. Na bolha de SAÍDA o texto
                     herda a cor (o roxo da bolha esconderia um destaque em cor própria). Mensagem sem

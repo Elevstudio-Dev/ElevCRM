@@ -32,6 +32,7 @@ vi.mock("@/hooks/inbox/useMessagesRealtime", () => ({
     fetchNextPage: vi.fn(),
   }),
 }));
+vi.mock("@/hooks/inbox/useConversationCalls", () => ({ useConversationCalls: () => [] }));
 vi.mock("@/hooks/inbox/useConversationNotes", () => ({ useConversationNotes: () => [] }));
 vi.mock("@/hooks/inbox/useConversationAssignmentEvents", () => ({ useConversationAssignmentEvents: () => [] }));
 vi.mock("@/hooks/inbox/useDeleteNote", () => ({ useDeleteNote: () => ({ mutate: vi.fn() }) }));

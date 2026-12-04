@@ -70,11 +70,13 @@ const nextConfig: NextConfig = {
           // microphone=(self): o gravador de voz do composer (PTT estilo WhatsApp)
           // usa getUserMedia({audio}); microphone=() bloquearia em TODA origem,
           // inclusive a própria — daria "microphone is not allowed in this document".
-          // Câmera e geolocalização seguem bloqueadas (não usadas).
+          // geolocation=(self): "Usar minha localização atual" do diálogo de enviar localização. Só a própria
+          // origem pode pedir, e o navegador ainda pergunta à pessoa antes de entregar a posição.
+          // A câmera segue bloqueada (não usada).
           // notifications=(self): bandeja do SO quando a janela está minimizada.
           {
             key: "Permissions-Policy",
-            value: "camera=(), microphone=(self), geolocation=(), notifications=(self)",
+            value: "camera=(), microphone=(self), geolocation=(self), notifications=(self)",
           },
         ],
       },

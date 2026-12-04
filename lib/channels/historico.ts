@@ -30,6 +30,8 @@ export interface MensagemDoHistorico {
   nomeDoContato: string | null;
   /** O anúncio que esta mensagem carregava (o clique em "Conversar no WhatsApp"), quando houver. */
   anuncio: AtribuicaoDeAnuncio | null;
+  /** A localização que a mensagem carregava, quando era uma (tipo `location`). */
+  localizacao?: { latitude: number; longitude: number; name: string | null; address: string | null; live: boolean } | null;
 }
 
 export interface PedidoDeHistorico {
