@@ -1,11 +1,11 @@
 /**
  * GET /api/v1/conversations/[id]/calls — as ligações do WhatsApp desta conversa, na ordem em que aconteceram.
  *
- * A tabela (`conversation_calls`, migration 0238) é escrita pelo webhook do WAHA; esta rota só lê, com o cliente do
+ * A tabela (`conversation_calls`, migration 0238) é escrita pelo webhook do canal de WhatsApp; esta rota só lê, com o cliente do
  * USUÁRIO — a RLS herda a visibilidade da conversa, então quem não enxerga a conversa recebe lista vazia, não erro.
  * Mesma confirmação das outras rotas de conversa: 404 honesto para conversa de outra organização.
  *
- * O WhatsApp não informa duração nem ligação feita por nós (ver `lib/waha/ligacao.ts`): o que sai daqui é só
+ * O WhatsApp não informa duração nem ligação feita por nós (ver o leitor de ligações do canal): o que sai daqui é só
  * "quem ligou, quando, voz ou vídeo e como terminou até onde se sabe".
  */
 import { randomUUID } from "node:crypto";

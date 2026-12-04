@@ -55,11 +55,11 @@ describe("no celular o botão de responder aparece", () => {
     expect(trechos.map((m) => m[0]), "largura não responde 'tem hover?'").toEqual([]);
   });
 
-  it("os DOIS botões (entrada e saída) seguem a mesma regra", () => {
+  it("os TRÊS botões (responder na entrada, responder na saída e editar) seguem a mesma regra", () => {
     // São dois elementos espelhados. Consertar um e esquecer o outro deixaria a
     // metade da conversa sem resposta possível no celular.
     const comRegra = [...BOLHA.matchAll(/\[@media\(hover:hover\)\]:opacity-0/g)];
-    expect(comRegra.length, "um dos dois botões ficou de fora").toBe(2);
+    expect(comRegra.length, "um dos botões ficou de fora").toBe(3);
   });
 
   it("o teclado também alcança", () => {

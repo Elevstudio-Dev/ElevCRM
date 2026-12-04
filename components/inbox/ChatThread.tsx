@@ -408,7 +408,7 @@ export function ChatThread({ conversationId, onResponder, onEncaminhar, selecao,
           </div>
         ))}
 
-        <EditarMensagemDialog message={editando} onClose={() => setEditando(null)} />
+        {editando ? <EditarMensagemDialog message={editando} onClose={() => setEditando(null)} /> : null}
         <div ref={bottomRef} />
       </div>
     </div>
