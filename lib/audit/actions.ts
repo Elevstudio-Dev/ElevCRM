@@ -113,6 +113,8 @@ export const AUDIT_ACTIONS = [
   // Encaminhar mensagens de uma conversa para outras: o que uma pessoa disse chega ao WhatsApp de OUTRA,
   // e isso fica gravado (quem, de qual conversa, para quais, quantas saíram) — sem o conteúdo.
   "message.forwarded",
+  // A equipe corrigiu o texto de uma mensagem já enviada (dentro dos 15 min do WhatsApp). Grava quem e qual — sem o texto.
+  "message.edited",
   // Uma rodada do cron `recover-stuck-messages` que de fato marcou mensagem
   // como falha (rodada vazia não vira linha — varredura não é mutação).
   "message.recover_stuck_run",

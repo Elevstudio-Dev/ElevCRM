@@ -38,6 +38,21 @@ export interface ChannelCapabilities {
   groups: "full" | "limited" | "none";
   /** Mensagem entregue gera custo → decisões de envio precisam considerar orçamento. */
   costPerMessage: boolean;
+  /**
+   * Sabe mandar uma LOCALIZAÇÃO (um ponto no mapa) — `OutboundEnvelope.location`.
+   *
+   * Existe porque o botão "Localização" do composer e a rota de envio precisam saber SEM perguntar qual é o
+   * canal. Canal que diz `false` nunca recebe o envelope: a rota recusa com 422 antes, e a tela esconde o botão.
+   * Mandar o ponto como texto ("-8.04, -34.87") seria entregar algo diferente do que o atendente pediu.
+   */
+  canSendLocation: boolean;
+  /**
+   * Sabe CORRIGIR o texto de uma mensagem que já saiu — `ChannelAdapter.editMessage`.
+   *
+   * O WhatsApp só aceita a edição por um tempo (15 minutos); essa janela é do app e não varia por canal, então
+   * mora em `lib/messaging/editar.ts`. Aqui fica só o "este canal edita ou não".
+   */
+  canEditMessage: boolean;
 }
 
 /**
@@ -150,6 +165,11 @@ export interface OutboundEnvelope extends ChannelTenantScope {
   mentions?: ReadonlyArray<{ jid: string }>;
   /** Marca o grupo inteiro (o `@todos`). Quem expande para os participantes é o canal. */
   mentionAll?: boolean;
+  /**
+   * O ponto no mapa — preenchido quando `kind === "location"`. `name` é o título que o destinatário vê sobre o
+   * ponto (opcional). Só chega a canal com `capabilities.canSendLocation`.
+   */
+  location?: { latitude: number; longitude: number; name?: string | null };
 }
 
 /** Quem está num grupo, no vocabulário do CRM (não do canal). */
@@ -185,6 +205,18 @@ export interface ChannelAdapter {
   isConfigured(): boolean;
   /** externalId null = canal não configurado (noop) ou resposta sem id reconhecível. */
   send(envelope: OutboundEnvelope): Promise<{ externalId: string | null }>;
+  /**
+   * Troca o TEXTO de uma mensagem já enviada (`capabilities.canEditMessage`).
+   *
+   * OPCIONAL pelo mesmo motivo dos demais: quem chama testa a presença do método em vez de perguntar o provider.
+   * LANÇA quando o canal recusa (a janela do WhatsApp fechou, a mensagem não é nossa): quem chama grava o motivo
+   * e NÃO altera a linha — dizer "editada" sem o cliente ter recebido a edição é o pior desfecho possível.
+   *
+   * `recipient` é o endereço já resolvido (`resolveRecipient`); `externalId` é o que o envio gravou.
+   */
+  editMessage?(
+    input: ChannelTenantScope & { sessionRef: string; recipient: string; externalId: string; text: string },
+  ): Promise<void>;
   /**
    * Códigos que o chamador grava em `metadata`/`error_code`. Vivem NO ADAPTER
    * porque carregam nome de provider, e o lint da Task 7 proíbe esse nome fora

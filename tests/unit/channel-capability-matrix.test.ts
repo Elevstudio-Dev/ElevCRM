@@ -37,6 +37,8 @@ const CAPABILITIES = [
   "voiceNote",
   "groups",
   "costPerMessage",
+  "canSendLocation",
+  "canEditMessage",
 ] as const;
 
 describe("matriz capability × provider é exaustiva", () => {

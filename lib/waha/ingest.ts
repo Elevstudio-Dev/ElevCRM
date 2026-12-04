@@ -29,6 +29,8 @@ import { nomearGrupoSeFaltar } from "@/lib/waha/nome-do-grupo";
 import { aplicarReciboDeGrupo } from "@/lib/waha/recibo-de-grupo";
 import { logger } from "@/lib/logger";
 import { bodyOf, mediaMimeOf, mediaUrlOf, notifyNameOf, resolveMessageType } from "./payload";
+import { ehEventoDeLigacao, lerLigacao, proximoDesfecho, type DesfechoDaLigacao } from "./ligacao";
+import { extrairLocalizacao, rotuloDaLocalizacao } from "./localizacao";
 
 export type Admin = ReturnType<typeof createAdminClient>;
 
@@ -603,8 +605,11 @@ async function handleInbound(
   const ehGrupo = parsed.kind === "group";
   if (!p.id) return;
   // WAHA emite eventos vazios p/ status/read-receipt/presence — não viram mensagem.
-  const texto = bodyOf(p);
-  if (!texto && !mediaUrlOf(p) && !p.hasMedia) return;
+  // Localização: o WAHA não manda corpo, só as coordenadas — sem esta leitura a guarda abaixo a descartaria
+  // como "evento vazio" e o cliente que mandou onde está não apareceria na conversa.
+  const localizacao = extrairLocalizacao(p);
+  const texto = bodyOf(p) || (localizacao ? rotuloDaLocalizacao(localizacao) : null);
+  if (!texto && !mediaUrlOf(p) && !p.hasMedia && !localizacao) return;
   // Daqui para baixo era para ser uma mensagem de verdade: se o chat não é
   // endereçável, PERDEMOS uma — e isso precisa ser contável. O aviso fica depois
   // das guardas acima de propósito; antes delas, todo evento de presença viraria
@@ -664,7 +669,7 @@ async function handleInbound(
       channel_session_id: session.id,
       contact_id: contactId,
       external_id: p.id,
-      type: resolveMessageType(p),
+      type: localizacao ? "location" : resolveMessageType(p),
       direction: "inbound",
       status: "delivered",
       ack: p.ack ?? null,
@@ -677,6 +682,7 @@ async function handleInbound(
       metadata: {
         raw_type: p.type,
         ack_name: p.ackName,
+        ...(localizacao ? { location: localizacao } : {}),
         ...(anuncioDaMensagem ? { anuncio: anuncioDaMensagem } : {}),
         // Em grupo, `contact_id` é o GRUPO — quem escreveu está aqui. Sem isto a
         // tela mostraria dez pessoas falando como se fossem uma só, que é o
@@ -835,7 +841,9 @@ async function handleOutboundFromUserPhone(
   // porque parece completa.
   const ehGrupo = parsed.kind === "group";
   if (!p.id) return;
-  if (!p.body && !mediaUrlOf(p) && !p.hasMedia) return;
+  // Localização mandada pelo celular do dono: só coordenadas, sem corpo (ver o inbound).
+  const localizacao = extrairLocalizacao(p);
+  if (!p.body && !mediaUrlOf(p) && !p.hasMedia && !localizacao) return;
   // Idem inbound. Aqui o caso que mais dói é o chatId vazio: é literalmente o
   // defeito do #108 — mensagem que o dono digitou no celular sem `to`, sem id
   // composto e sem `from`. Se voltar a acontecer por um formato novo, agora sai
@@ -910,16 +918,16 @@ async function handleOutboundFromUserPhone(
       channel_session_id: session.id,
       contact_id: contactId,
       external_id: p.id,
-      type: resolveMessageType(p),
+      type: localizacao ? "location" : resolveMessageType(p),
       direction: "outbound",
       status: "sent",
       ack: p.ack ?? null,
-      body: bodyOf(p),
+      body: bodyOf(p) || (localizacao ? rotuloDaLocalizacao(localizacao) : null),
       media_url: mediaUrlOf(p),
       media_mime: mediaMimeOf(p),
       sent_via: "external_device",
       sent_at: p.timestamp ? new Date(p.timestamp * 1000).toISOString() : now,
-      metadata: { raw_type: p.type, fromMe: true },
+      metadata: { raw_type: p.type, fromMe: true, ...(localizacao ? { location: localizacao } : {}) },
     })
     .select("id")
     .maybeSingle();
@@ -1248,6 +1256,93 @@ async function handleMessageRevoked(
 }
 
 /**
+ * Uma ligação do WhatsApp (`call.received` / `call.accepted` / `call.rejected`) entra na linha do tempo da conversa.
+ *
+ * DE PROPÓSITO NÃO cria contato nem conversa: ligação é só um sinal, e abrir atendimento (com roteamento, fila e
+ * IA) por quem tocou o telefone sem nunca ter escrito é decisão de produto, não efeito colateral de um evento de
+ * áudio. Se o número já é um contato COM conversa neste canal, a ligação aparece nela; se não, é descartada em
+ * silêncio. Ligação de grupo também fica de fora (não há 1:1 para pendurar).
+ *
+ * Os três eventos da MESMA ligação chegam fora de ordem e `call.rejected` também fecha ligação atendida: o desfecho
+ * passa por `proximoDesfecho`, que nunca rebaixa uma ligação atendida. Idempotente pela chave
+ * (organização, id da ligação) — reentrega não duplica.
+ *
+ * Falha baixo: erro de banco aqui é registrado e engolido; perder o aviso de uma ligação não pode derrubar o webhook
+ * que também carrega mensagens.
+ */
+async function handleCall(admin: Admin, session: Session, eventType: string, p: WahaPayload): Promise<void> {
+  const ligacao = lerLigacao(eventType, p);
+  if (!ligacao || ligacao.isGroup) return;
+
+  const parsed = parseChatId(ligacao.chatId);
+  if (!ehEnderecavel(parsed)) return;
+  const identidade =
+    parsed.kind === "phone" ? `phone:${canonicalPhoneBR(parsed.phone)}` : `lid:${parsed.lid}`;
+
+  const { data: contato, error: contatoErr } = await admin
+    .from("contacts")
+    .select("id")
+    .eq("organization_id", session.organization_id)
+    .eq("wa_identity", identidade)
+    .is("is_merged_into", null)
+    .maybeSingle();
+  if (contatoErr) {
+    logger.warn("[waha.ingest] ligação: não consegui achar o contato", { erro: contatoErr.message });
+    return;
+  }
+  if (!contato) return;
+
+  const { data: conversa } = await admin
+    .from("conversations")
+    .select("id")
+    .eq("organization_id", session.organization_id)
+    .eq("contact_id", contato.id)
+    .eq("channel_session_id", session.id)
+    .eq("is_group", false)
+    .order("updated_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!conversa) return;
+
+  const gravar = async (): Promise<boolean> => {
+    const { data: atual, error: lerErr } = await admin
+      .from("conversation_calls")
+      .select("id, outcome")
+      .eq("organization_id", session.organization_id)
+      .eq("external_id", ligacao.externalId)
+      .maybeSingle();
+    if (lerErr) {
+      logger.warn("[waha.ingest] ligação: não consegui ler o registro", { erro: lerErr.message });
+      return true;
+    }
+    if (atual) {
+      const desfecho = proximoDesfecho(atual.outcome as DesfechoDaLigacao, ligacao.desfecho);
+      if (desfecho !== atual.outcome) {
+        const { error } = await admin.from("conversation_calls").update({ outcome: desfecho }).eq("id", atual.id);
+        if (error) logger.warn("[waha.ingest] ligação: não consegui atualizar", { erro: error.message });
+      }
+      return true;
+    }
+    const { error } = await admin.from("conversation_calls").insert({
+      organization_id: session.organization_id,
+      conversation_id: conversa.id,
+      contact_id: contato.id,
+      channel_session_id: session.id,
+      external_id: ligacao.externalId,
+      is_video: ligacao.isVideo,
+      is_group: false,
+      outcome: ligacao.desfecho,
+      started_at: ligacao.iniciadaEm,
+    });
+    // 23505 = dois eventos da mesma ligação correram juntos: o outro inseriu primeiro; volta e funde o desfecho.
+    if (error?.code === "23505") return false;
+    if (error) logger.warn("[waha.ingest] ligação: não consegui gravar", { erro: error.message });
+    return true;
+  };
+  if (!(await gravar())) await gravar();
+}
+
+/**
  * Roteador único de eventos WAHA. Os dois route handlers convergem aqui após
  * resolver a sessão e validar HMAC.
  */
@@ -1275,6 +1370,8 @@ export async function dispatchWahaEvent(
     await handleMessageEdited(admin, session, payload);
   } else if (eventType === "message.revoked") {
     await handleMessageRevoked(admin, session, payload);
+  } else if (ehEventoDeLigacao(eventType)) {
+    await handleCall(admin, session, eventType, payload);
   } else if (eventType === "session.status" || eventType === "state.change") {
     await handleSessionStatus(admin, session, payload);
   }

@@ -61,4 +61,24 @@ describe("mergeThreadItems", () => {
   it("array vazio de ambos retorna vazio", () => {
     expect(mergeThreadItems([], [])).toEqual([]);
   });
+
+  /**
+   * A QUARTA FONTE (2026-12-03): as ligações do WhatsApp. Entram no ponto do histórico em que aconteceram, usando
+   * `started_at` (e não `created_at`, que é quando o CRM soube).
+   */
+  it("intercala a ligação pela hora em que ela começou", () => {
+    const msgs = [
+      { id: "m1", sent_at: "2026-12-03T10:00:00Z" },
+      { id: "m2", sent_at: "2026-12-03T10:10:00Z" },
+    ] as never;
+    const ligacoes = [{ id: "c1", started_at: "2026-12-03T10:05:00Z", outcome: "received", is_video: false }] as never;
+    const out = mergeThreadItems(msgs, [] as never, [] as never, ligacoes);
+    expect(out.map((i) => i.data.id)).toEqual(["m1", "c1", "m2"]);
+    expect(out[1]!.kind).toBe("ligacao");
+  });
+
+  it("sem ligações o resultado é o mesmo de antes", () => {
+    const msgs = [{ id: "m1", sent_at: "2026-12-03T10:00:00Z" }] as never;
+    expect(mergeThreadItems(msgs, [] as never, [] as never, [])).toEqual(mergeThreadItems(msgs, [] as never));
+  });
 });

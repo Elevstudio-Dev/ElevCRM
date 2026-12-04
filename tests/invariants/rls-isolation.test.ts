@@ -264,6 +264,14 @@ beforeAll(() => {
               from public.contacts c where c.organization_id = v_org limit 1;
         end if;
 
+        -- conversation_calls (migration 0238): as ligações do WhatsApp na conversa. Leitura herda a visibilidade
+        -- da conversa; escrita só service-role.
+        if not exists (select 1 from public.conversation_calls where organization_id = v_org) then
+          insert into public.conversation_calls (organization_id, conversation_id, contact_id, external_id, started_at)
+            select v_org, cv.id, cv.contact_id, 'invariante-' || cv.id::text, now()
+              from public.conversations cv where cv.organization_id = v_org limit 1;
+        end if;
+
         -- agenda_reservas_pendentes (migration 0231): o pedido de horário que espera a secretaria
         -- (traz o nome do paciente). Leitura org-scoped com gate de papel agent; escrita só service-role.
         if not exists (select 1 from public.agenda_reservas_pendentes where organization_id = v_org) then
@@ -360,6 +368,8 @@ export const TABLES = [
   "agenda_perguntas",
   // migration 0231 — o pedido de horário que espera a secretaria (traz o nome do paciente). Leitura org-scoped com gate agent.
   "agenda_reservas_pendentes",
+  // migration 0238 — as ligações do WhatsApp na conversa. Leitura herda a visibilidade da conversa; escrita só service-role.
+  "conversation_calls",
   // ⚠️ `webhook_lead_captures` (migration 0174) NÃO entra nesta lista, e a
   // ausência é deliberada: a policy dela exige `manager`, e o usuário semeado
   // aqui é `agent` — o controle positivo falharia por ACERTO, e a "correção"

@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { AttachMenu } from "@/components/inbox/composer/AttachMenu";
 import { AttachmentPreviewDialog } from "@/components/inbox/composer/AttachmentPreviewDialog";
 import { ContactPickerDialog } from "@/components/inbox/composer/ContactPickerDialog";
+import { LocalizacaoDialog } from "@/components/inbox/composer/LocalizacaoDialog";
 import { AudioRecorder } from "@/components/inbox/composer/AudioRecorder";
 import { CitacaoResumo } from "@/components/inbox/CitacaoResumo";
 import { DraftReplyButton } from "@/components/inbox/composer/DraftReplyButton";
@@ -90,6 +91,8 @@ interface Props {
    * grupo (e o `@todos`). Numa conversa 1:1 não há a quem marcar e o `@` é só um caractere.
    */
   ehGrupo?: boolean;
+  /** O canal da conversa sabe enviar localização (`capabilitiesOf(provider).canSendLocation`); sem isso o menu não oferece. */
+  canalEnviaLocalizacao?: boolean;
 }
 
 export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
@@ -104,6 +107,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
     respondendo,
     onCancelarResposta,
     ehGrupo = false,
+    canalEnviaLocalizacao = false,
   },
   ref,
 ) {
@@ -111,6 +115,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
   const [text, setText] = useState("");
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [contactPickerOpen, setContactPickerOpen] = useState(false);
+  const [localizacaoOpen, setLocalizacaoOpen] = useState(false);
   const [menuDismissed, setMenuDismissed] = useState(false);
   // O botão ⚡ abre o mesmo menu do `/`, sem exigir que o campo esteja vazio
   // nem que a pessoa saiba o atalho.
@@ -417,6 +422,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
               disabled={respostaBarrada}
               onPick={setPendingFile}
               onPickContact={() => setContactPickerOpen(true)}
+              onPickLocation={canalEnviaLocalizacao ? () => setLocalizacaoOpen(true) : undefined}
             />
           )}
           {mode === "reply" && (
@@ -550,6 +556,17 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
             // toast já disparado pelo onError de useUploadMedia; dialog fica aberto p/ retry
             return;
           }
+        }}
+      />
+      <LocalizacaoDialog
+        open={localizacaoOpen}
+        onOpenChange={setLocalizacaoOpen}
+        sending={send.isPending}
+        onSend={(l) => {
+          send.mutate(
+            { conversation_id: conversationId, type: "location", location: l },
+            { onSuccess: () => setLocalizacaoOpen(false) },
+          );
         }}
       />
       <ContactPickerDialog

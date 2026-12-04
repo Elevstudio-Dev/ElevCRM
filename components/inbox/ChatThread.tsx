@@ -10,7 +10,10 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { MessageBubble } from "./MessageBubble";
 import { NoteCard } from "./NoteCard";
+import { EditarMensagemDialog } from "./EditarMensagemDialog";
 import { EventoDeResponsavel } from "./EventoDeResponsavel";
+import { LigacaoNaConversa } from "./LigacaoNaConversa";
+import { useConversationCalls, type ConversationCall } from "@/hooks/inbox/useConversationCalls";
 import {
   useConversationAssignmentEvents,
   type AssignmentEvent,
@@ -23,6 +26,7 @@ import { useActiveOrg, useUser } from "@/hooks/auth/AuthProvider";
 import { useParticipantesDoGrupo } from "@/hooks/mencoes/useParticipantesDoGrupo";
 import { nomesPorNumero } from "@/lib/mencoes/entrada";
 import { ROLE_RANK } from "@/lib/auth/types";
+import { podeEditar } from "@/lib/messaging/editar";
 import { podeEncaminhar, TEXTO_DO_MOTIVO } from "@/lib/messaging/encaminhar";
 import type { Message, Note } from "@/lib/types/messaging";
 
@@ -39,19 +43,26 @@ interface Props {
   selecao?: { ids: ReadonlySet<string>; aoAlternar: (m: Message) => void; maximo: number };
   /** A conversa é um grupo de WhatsApp: o `@<número>` das mensagens que chegam ganha o nome do participante. */
   ehGrupo?: boolean;
+  /**
+   * O canal da conversa sabe editar mensagem (`capabilitiesOf(provider).canEditMessage`). Vem de quem monta porque o
+   * thread não conhece o canal; sem isso o lápis nunca aparece.
+   */
+  canalEdita?: boolean;
 }
 
 /** Onda 5.2: union de item do thread — mensagem real ou nota interna (nunca vai ao cliente). */
 export type ThreadItem =
   | { kind: "message"; ts: string; data: Message }
   | { kind: "note"; ts: string; data: Note }
-  | { kind: "responsavel"; ts: string; data: AssignmentEvent };
+  | { kind: "responsavel"; ts: string; data: AssignmentEvent }
+  | { kind: "ligacao"; ts: string; data: ConversationCall };
 
 /** Intercala mensagens e notas por timestamp asc (puro, sem I/O — testado em thread-merge.test.ts). */
 export function mergeThreadItems(
   messages: Message[],
   notes: Note[],
   eventos: AssignmentEvent[] = [],
+  ligacoes: ConversationCall[] = [],
 ): ThreadItem[] {
   const items: ThreadItem[] = [
     ...messages.map((data): ThreadItem => ({ kind: "message", ts: data.sent_at, data })),
@@ -61,6 +72,8 @@ export function mergeThreadItems(
     // aconteceu. Numa seção separada, a pessoa teria de cruzar horários de
     // cabeça para saber o que veio antes da troca de dono.
     ...eventos.map((data): ThreadItem => ({ kind: "responsavel", ts: data.created_at, data })),
+    // Quarta fonte, pelo mesmo motivo: "o cliente ligou às 14h" só diz algo no ponto do histórico em que aconteceu.
+    ...ligacoes.map((data): ThreadItem => ({ kind: "ligacao", ts: data.started_at, data })),
   ];
   // Sort estável (Array#sort é estável no V8/Node): empate mantém a ordem de
   // inserção acima — mensagens antes de notas no mesmo instante.
@@ -101,12 +114,13 @@ function dayLabel(d: Date, t: (texto: string) => string = (texto) => texto, loca
   return format(d, "dd/MM/yyyy", { locale: locale });
 }
 
-export function ChatThread({ conversationId, onResponder, onEncaminhar, selecao, ehGrupo = false }: Props) {
+export function ChatThread({ conversationId, onResponder, onEncaminhar, selecao, ehGrupo = false, canalEdita = false }: Props) {
   const localeDaData = useLocaleDeData();
   const t = useT();
   const q = useMessagesRealtime(conversationId);
   const notes = useConversationNotes(conversationId);
   const eventosDeResponsavel = useConversationAssignmentEvents(conversationId);
+  const ligacoes = useConversationCalls(conversationId);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const paginasVistas = useRef(0);
@@ -152,6 +166,8 @@ export function ChatThread({ conversationId, onResponder, onEncaminhar, selecao,
    * estiver lá, não faz nada, em vez de fingir.
    */
   const [destacadaId, setDestacadaId] = useState<string | null>(null);
+  // A mensagem que está sendo editada (diálogo aberto), ou null.
+  const [editando, setEditando] = useState<Message | null>(null);
   const fimDoDestaque = useRef<ReturnType<typeof setTimeout> | null>(null);
   const irParaMensagem = useCallback((id: string) => {
     const alvo = scrollerRef.current?.querySelector<HTMLElement>(`[data-mensagem-id="${id}"]`);
@@ -170,8 +186,8 @@ export function ChatThread({ conversationId, onResponder, onEncaminhar, selecao,
   );
 
   const items: ThreadItem[] = useMemo(
-    () => mergeThreadItems(messages, notes, eventosDeResponsavel),
-    [messages, notes, eventosDeResponsavel],
+    () => mergeThreadItems(messages, notes, eventosDeResponsavel, ligacoes),
+    [messages, notes, eventosDeResponsavel, ligacoes],
   );
 
   const paginas = q.data?.pages.length ?? 0;
@@ -341,7 +357,7 @@ export function ChatThread({ conversationId, onResponder, onEncaminhar, selecao,
               // rabinho — sem isso ela colaria no bloco anterior atravessando o
               // aviso, e o agrupamento diria uma coisa que a tela desmente.
               const quebraOBloco = (i: ThreadItem | undefined) =>
-                i === undefined || i.kind === "note" || i.kind === "responsavel";
+                i === undefined || i.kind === "note" || i.kind === "responsavel" || i.kind === "ligacao";
               const primeiraDoGrupo =
                 item.kind === "message" &&
                 (quebraOBloco(anterior) ||
@@ -350,7 +366,9 @@ export function ChatThread({ conversationId, onResponder, onEncaminhar, selecao,
                       new Date(item.ts).getTime() - new Date(anterior!.ts).getTime() >
                         5 * 60_000)));
 
-              return item.kind === "responsavel" ? (
+              return item.kind === "ligacao" ? (
+                <LigacaoNaConversa key={`call-${item.data.id}`} ligacao={item.data} />
+              ) : item.kind === "responsavel" ? (
                 <EventoDeResponsavel key={`resp-${item.data.id}`} evento={item.data} />
               ) : item.kind === "note" ? (
                 <NoteCard
@@ -379,6 +397,8 @@ export function ChatThread({ conversationId, onResponder, onEncaminhar, selecao,
                   onIrParaMensagem={irParaMensagem}
                   destacada={destacadaId === item.data.id}
                   onEncaminhar={onEncaminhar}
+                  // O lápis só existe quando a regra diz que dá; a rota confere de novo ao salvar.
+                  onEditar={!selecao && podeEditar(item.data, canalEdita).ok ? setEditando : undefined}
                   selecao={selecao ? selecaoDaBolha(item.data, selecao, t) : undefined}
                   primeiraDoGrupo={primeiraDoGrupo}
                   nomesDeParticipantes={nomesDeParticipantes}
@@ -388,6 +408,7 @@ export function ChatThread({ conversationId, onResponder, onEncaminhar, selecao,
           </div>
         ))}
 
+        <EditarMensagemDialog message={editando} onClose={() => setEditando(null)} />
         <div ref={bottomRef} />
       </div>
     </div>

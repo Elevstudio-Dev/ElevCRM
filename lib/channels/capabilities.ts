@@ -22,6 +22,10 @@ export const CHANNEL_CAPABILITIES: Record<ChannelProvider, ChannelCapabilities> 
     voiceNote: "server-convert",
     groups: "full",
     costPerMessage: false,
+    // O WAHA fala com o app do WhatsApp: localização e edição de texto existem lá (e a edição só dentro da
+    // janela de 15 min do próprio WhatsApp — ver `lib/messaging/editar.ts`).
+    canSendLocation: true,
+    canEditMessage: true,
   },
   // Hetero-restrição: não me banem, mas a Meta me proíbe e me cobra.
   meta_cloud: {
@@ -35,6 +39,9 @@ export const CHANNEL_CAPABILITIES: Record<ChannelProvider, ChannelCapabilities> 
     voiceNote: "opus-only",
     groups: "limited",
     costPerMessage: true,
+    // Não verificado nem exposto neste canal: fica desligado até alguém medir contra a API real.
+    canSendLocation: false,
+    canEditMessage: false,
   },
   // Mesma hetero-restrição do canal oficial, por baixo: é um BSP: a WABA é da
   // Meta, os templates são aprovados pela Meta e a janela de 24h é da Meta. O
@@ -92,6 +99,9 @@ export const CHANNEL_CAPABILITIES: Record<ChannelProvider, ChannelCapabilities> 
     voiceNote: "opus-only",
     groups: "none",
     costPerMessage: false,
+    // Não verificado nem exposto neste canal: fica desligado até alguém medir contra a API real.
+    canSendLocation: false,
+    canEditMessage: false,
   },
   zernio: {
     freeformOutsideWindow: false,
@@ -102,6 +112,9 @@ export const CHANNEL_CAPABILITIES: Record<ChannelProvider, ChannelCapabilities> 
     voiceNote: "opus-only",
     groups: "limited",
     costPerMessage: true,
+    // Não verificado nem exposto neste canal: fica desligado até alguém medir contra a API real.
+    canSendLocation: false,
+    canEditMessage: false,
   },
 };
 
@@ -153,6 +166,19 @@ export const PROVIDERS_DE_MARCA_PUBLICA: ReadonlySet<ChannelProvider> = new Set<
   "instagram",
 ]);
 export const CHANNEL_PROVIDER_ZERNIO: ChannelProvider = "zernio";
+
+/**
+ * Para a TELA: lê uma capability do provider que veio do banco (`string | null`) sem derrubar a renderização.
+ * Sem sessão resolvida vale o padrão; provider desconhecido vale `false` — a tela não oferece o que não sabe garantir.
+ * (O servidor continua usando `capabilitiesOf`, que é fail-closed com erro.)
+ */
+export function capabilityDaTela(
+  provider: string | null | undefined,
+  capability: "canEditMessage" | "canSendLocation",
+): boolean {
+  const caps = CHANNEL_CAPABILITIES[(provider ?? DEFAULT_CHANNEL_PROVIDER) as ChannelProvider];
+  return caps ? caps[capability] : false;
+}
 
 export function capabilitiesOf(provider: ChannelProvider): ChannelCapabilities {
   const caps = CHANNEL_CAPABILITIES[provider];

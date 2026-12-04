@@ -5,6 +5,7 @@ import { useAuth } from "@/hooks/auth/AuthProvider";
 import { useT } from "@/hooks/i18n/useT";
 import type { ConversationWithContact } from "@/hooks/inbox/useConversationsRealtime";
 import { useMarkAsRead } from "@/hooks/inbox/useMarkAsRead";
+import { capabilityDaTela } from "@/lib/channels/capabilities";
 import { estadoDaJanela, formatarDecorrido } from "@/lib/channels/janela";
 import { MAX_MENSAGENS_POR_ENCAMINHAMENTO } from "@/lib/messaging/encaminhar";
 import type { Message as ConversationMensagem } from "@/lib/types/messaging";
@@ -131,6 +132,7 @@ export function ConversaAberta({ conversation }: { conversation: ConversationWit
         <ChatThread
           conversationId={conversation.id}
           ehGrupo={conversation.is_group}
+          canalEdita={capabilityDaTela(conversation.channel_sessions?.provider, "canEditMessage")}
           onResponder={setRespondendo}
           onEncaminhar={comecarASelecionar}
           selecao={
@@ -167,6 +169,7 @@ export function ConversaAberta({ conversation }: { conversation: ConversationWit
           onCancelarResposta={() => setRespondendo(null)}
           currentContactId={conversation.contact_id}
           ehGrupo={conversation.is_group}
+          canalEnviaLocalizacao={capabilityDaTela(conversation.channel_sessions?.provider, "canSendLocation")}
         />
       </div>
       {selecao && (
