@@ -8,6 +8,16 @@ Se você roda o Elev CRM numa VPS, **leia a seção da versão para a qual está
 
 ## [Não lançado]
 
+## [1.39.0] — 2026-12-04
+
+### Adicionado
+
+- **Inbox: editar uma mensagem de WhatsApp já enviada** Nas mensagens de texto que a equipe enviou pelo WhatsApp, passa a aparecer um lápis ao passar o mouse sobre a bolha. Ele abre uma caixa com o texto atual para corrigir. A troca vale até 15 minutos depois do envio (o limite é do próprio WhatsApp) e só é gravada no CRM depois que o WhatsApp aceita a edição; se ele recusar, a mensagem continua como estava e a tela explica o motivo. A bolha editada mostra "editada", o texto anterior fica guardado na própria mensagem e a edição entra na auditoria (sem copiar o conteúdo). Não é possível editar mensagem com mídia, modelo ou marcação de pessoas em grupo.
+
+- **Inbox: as ligações do cliente aparecem na conversa** Quando o cliente liga pelo WhatsApp, a conversa passa a mostrar uma linha discreta no meio das mensagens: "Ligação de voz (ou de vídeo) do cliente", com a hora e, quando o WhatsApp informa, se foi atendida em outro aparelho ou se terminou sem ser atendida. O WhatsApp não informa duração, nem ligações feitas por nós, então o CRM mostra apenas o que é certo. As ligações aparecem sem recarregar a tela e seguem a mesma regra de quem pode ver a conversa. Ligações de grupo e de números sem conversa aberta não geram linha. A atualização recria o contêiner do WAHA para passar a receber esses eventos (a conexão do WhatsApp volta sozinha).
+
+- **Inbox: enviar e ver localização no WhatsApp** No menu de anexar do campo de resposta há a opção "Localização": a pessoa cola um link do Google Maps ou as coordenadas, ou usa a localização do próprio aparelho, pode dar um nome ao lugar e conferir o ponto no mapa antes de enviar. A localização que o cliente manda pelo WhatsApp passa a aparecer na conversa como um cartão com o nome, o endereço e um botão para abrir no mapa (também nas conversas importadas do histórico). A opção só aparece nos canais que sabem enviar localização. O ponto "sem GPS" (0, 0) e coordenadas fora da faixa são recusados.
+
 ## [1.38.2] — 2026-12-03
 
 ### Corrigido
@@ -3405,7 +3415,8 @@ Primeira versão marcada do Elev CRM. O projeto vinha sendo desenvolvido publica
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.38.2...HEAD
+[Não lançado]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.39.0...HEAD
+[1.39.0]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.38.2...v1.39.0
 [1.38.2]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.38.1...v1.38.2
 [1.38.1]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.38.0...v1.38.1
 [1.38.0]: https://github.com/Elevstudio-Dev/ElevCRM/compare/v1.37.0...v1.38.0
