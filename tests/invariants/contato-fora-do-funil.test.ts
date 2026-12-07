@@ -197,22 +197,36 @@ describe("o espelho nos negócios", () => {
   });
 
   it("negócio NOVO de contato marcado já nasce fora do funil; de contato normal, não", () => {
-    marcar(EQUIPE);
-    sql(leadSql("eeeeeeee-3333-4000-8000-0000000000e1", ORG_A, EQUIPE, "Novo da equipe"));
-    sql(leadSql("eeeeeeee-3333-4000-8000-0000000000e2", ORG_A, CLIENTE, "Novo do cliente"));
+    // Contatos NOVOS: o contato da equipe e o do cliente já têm um negócio aberto neste funil, e a migration 0239
+    // proíbe o segundo (um card aberto por contato e funil) — o que se mede aqui é o espelho do negócio que nasce.
+    const NOVA_EQUIPE = "eeeeeeee-2222-4000-8000-0000000000e1";
+    const NOVO_CLIENTE = "eeeeeeee-2222-4000-8000-0000000000e2";
+    sql(`insert into public.contacts (id, organization_id, display_name) values
+           ('${NOVA_EQUIPE}', '${ORG_A}', 'Outra pessoa da equipe'),
+           ('${NOVO_CLIENTE}', '${ORG_A}', 'Outro cliente')
+         on conflict (id) do nothing;`);
+    marcar(NOVA_EQUIPE);
+    sql(leadSql("eeeeeeee-3333-4000-8000-0000000000e1", ORG_A, NOVA_EQUIPE, "Novo da equipe"));
+    sql(leadSql("eeeeeeee-3333-4000-8000-0000000000e2", ORG_A, NOVO_CLIENTE, "Novo do cliente"));
     sql(leadSql("eeeeeeee-3333-4000-8000-0000000000e3", ORG_A, null, "Sem contato"));
     expect(foraDoFunilDoLead("eeeeeeee-3333-4000-8000-0000000000e1")).toBe("t");
     expect(foraDoFunilDoLead("eeeeeeee-3333-4000-8000-0000000000e2")).toBe("f");
     expect(foraDoFunilDoLead("eeeeeeee-3333-4000-8000-0000000000e3")).toBe("f");
-    sql(`delete from public.crm_leads where id in ('eeeeeeee-3333-4000-8000-0000000000e1','eeeeeeee-3333-4000-8000-0000000000e2','eeeeeeee-3333-4000-8000-0000000000e3');`);
+    sql(`delete from public.crm_leads where id in ('eeeeeeee-3333-4000-8000-0000000000e1','eeeeeeee-3333-4000-8000-0000000000e2','eeeeeeee-3333-4000-8000-0000000000e3');
+         delete from public.contacts where id in ('${NOVA_EQUIPE}','${NOVO_CLIENTE}');`);
   });
 
   it("negócio que troca de contato refaz o espelho", () => {
+    // Troca para um contato SEM negócio aberto: o do cliente já tem o seu, e a migration 0239 proíbe dois no mesmo funil.
+    const SEM_NEGOCIO = "eeeeeeee-2222-4000-8000-0000000000e3";
+    sql(`insert into public.contacts (id, organization_id, display_name) values ('${SEM_NEGOCIO}', '${ORG_A}', 'Contato sem negócio')
+         on conflict (id) do nothing;`);
     marcar(EQUIPE);
-    sql(`update public.crm_leads set contact_id = '${CLIENTE}' where id = '${LEAD_EQUIPE}';`);
+    sql(`update public.crm_leads set contact_id = '${SEM_NEGOCIO}' where id = '${LEAD_EQUIPE}';`);
     expect(foraDoFunilDoLead(LEAD_EQUIPE)).toBe("f");
     sql(`update public.crm_leads set contact_id = '${EQUIPE}' where id = '${LEAD_EQUIPE}';`);
     expect(foraDoFunilDoLead(LEAD_EQUIPE)).toBe("t");
+    sql(`delete from public.contacts where id = '${SEM_NEGOCIO}';`);
   });
 
   it("os dois gatilhos não são executáveis por anon nem por authenticated", () => {

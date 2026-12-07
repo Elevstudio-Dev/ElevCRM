@@ -661,6 +661,8 @@ describe("POST /api/v1/webhooks/in/[token] — Respondi (payload aninhado, achad
 
     // MESMO contato (reuso por telefone), agora com a recusa carimbada.
     const lead2 = ((await r2.json()) as { data: { lead_id: string } }).data.lead_id;
+    // O contato já tinha card aberto neste funil (migration 0239): o segundo envio usa o MESMO card, não cria outro.
+    expect(lead2).toBe(lead1);
     expect(rows(`select contact_id from public.crm_leads where id = '${lead2}'`)[0]!.contact_id).toBe(
       contactId,
     );
@@ -1004,11 +1006,12 @@ describe("POST /api/v1/webhooks/in/[token] — classificação inicial (2026-08-
     expect(disqualified.length).toBe(0);
   });
 
-  it("caso 11 — segundo envio com o MESMO telefone mas nome diferente do contato existente: revisão humana, lead ainda criado", async () => {
+  it("caso 11 — segundo envio com o MESMO telefone mas nome diferente do contato existente: revisão humana, no card que já estava aberto", async () => {
     const telefone = "55 15988880011";
     const primeiro = respondiPayload("resp-int-rev-a-0011", telefone, "maria.exemplo+0011a@example.com");
     const res1 = await POST(jsonReq(TOKEN_RESPONDI, primeiro), reqCtx(TOKEN_RESPONDI));
     expect(res1.status).toBe(200);
+    const leadId1 = ((await res1.json()) as { data: { lead_id: string } }).data.lead_id;
 
     const segundo = respondiPayload("resp-int-rev-b-0011", telefone, "maria.exemplo+0011b@example.com", (p) => {
       const respondent = p.respondent as Record<string, unknown>;
@@ -1021,15 +1024,19 @@ describe("POST /api/v1/webhooks/in/[token] — classificação inicial (2026-08-
     expect(res2.status).toBe(200);
     const leadId2 = ((await res2.json()) as { data: { lead_id: string } }).data.lead_id;
 
-    const lead2 = rows(`select * from public.crm_leads where id = '${leadId2}'`)[0]!;
-    const cf2 = lead2.custom_fields as Record<string, unknown>;
-    expect(cf2.classificacao_inicial_status).toBe("revisao_humana");
-    expect(cf2.classificacao_inicial_motivo).toBe("conflito_de_identidade");
-
+    // O contato já tinha card aberto neste funil (migration 0239): o segundo envio NÃO cria outro card — o pedido de
+    // revisão humana vai para a timeline do que já existe, que é onde quem atende vai olhar.
+    expect(leadId2).toBe(leadId1);
     const reviewRows = rows(
-      `select id from public.crm_lead_activities where lead_id = '${leadId2}' and type = 'lead_needs_review'`,
+      `select reason from public.crm_lead_activities where lead_id = '${leadId2}' and type = 'lead_needs_review'`,
     );
-    expect(reviewRows.length).toBe(1);
+    // O card já carregava o pedido de revisão do primeiro envio; o segundo acrescenta o dele, com o motivo próprio.
+    expect(reviewRows.filter((r) => String(r.reason).includes("conflito_de_identidade"))).toHaveLength(1);
+    // …e o envio fica no registro de captação como duplicado, com os dados do formulário preservados.
+    const captacao = rows(
+      `select outcome from public.webhook_lead_captures where lead_id = '${leadId2}' order by received_at desc limit 1`,
+    );
+    expect(captacao[0]!.outcome).toBe("duplicado");
   });
 
   it("caso 12 — sem respondi_score no envio: lead válido classifica como nao_avaliado, nunca uma classe adivinhada", async () => {
