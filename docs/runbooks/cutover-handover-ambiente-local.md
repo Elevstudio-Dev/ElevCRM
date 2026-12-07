@@ -63,18 +63,34 @@ investigadas sem suposição:
   segunda tentativa (attempt 2) passou sem qualquer mudança de código.
   Evidência: `attempts/1/jobs` mostrava falha, `attempts/2/jobs` mostrou
   sucesso, mesmo SHA.
-- **`imagens-ok`** e **`build-and-push (elevcrm, Dockerfile, Elev CRM)`**
-  (o build Docker do app, falhando em `pnpm build` com "module not
-  found" apontando para
-  `[next]/internal/font/google/ibm_plex_sans_edbb470.module.css`):
-  **confirmado transitório, e não reproduzível.** A primeira tentativa
-  de `rerun-failed-jobs` teve `startup_failure` (0 jobs — falha de
-  infraestrutura do runner, não do código). Uma segunda chamada do
-  mesmo endpoint colocou o run em `queued`, depois `in_progress`, e o
-  build completou com **sucesso** sem qualquer mudança de código —
-  `conclusion: "success"` no run `47826204131`. `imagens-ok` (gate que
-  só lê o resultado de `build-and-push`/`imagem-do-app-sobe`) também
-  foi para verde automaticamente.
+- **`imagens-ok`** e o build Docker do app (`build-and-push (elevcrm,
+  Dockerfile, Elev CRM)` e o job independente `imagem-do-app-sobe`, que
+  builda a imagem de novo do zero para testar se ela sobe): falhando em
+  `pnpm build` com "module not found" apontando para
+  `[next]/internal/font/google/ibm_plex_sans_*.module.css` — o Turbopack
+  tentando buscar o arquivo de fonte em `fonts.gstatic.com` em
+  build-time e falhando ao resolver o import.
+  **Confirmado intermitente/flaky, não um defeito de código.** Juntando
+  as duas rodadas de CI investigadas nesta sessão (a original, no
+  commit `6cf0d217`, e uma nova rodada completa no commit final
+  `16df622`, que só adiciona este documento — nenhuma mudança de
+  código):
+  - `build-and-push` do app: falhou → **sucesso** no rerun (commit
+    `6cf0d217`, run `47826204131`) → **sucesso** direto (commit
+    `16df622`, run `47905876343`).
+  - `imagem-do-app-sobe` (build independente, mesmo Dockerfile): não
+    falhou no primeiro commit → **falhou** no commit `16df622`
+    (run `47905876343`, job `146930204725`, log com a mesma assinatura
+    de erro) → **sucesso** no rerun do mesmo job, sem qualquer mudança
+    de código entre as duas tentativas.
+  - Ou seja, o MESMO Dockerfile, o MESMO código, builda com sucesso ou
+    falha dependendo só da tentativa — a definição de flakiness
+    dependente de rede, não de um defeito reproduzível no código. Não
+    há nenhum padrão de "falha sempre" que justificasse tratar como bug
+    determinístico.
+  - `imagens-ok` (gate que só lê o resultado de `build-and-push` e
+    `imagem-do-app-sobe`) foi para verde depois que ambas as
+    dependências passaram no rerun.
 - O diff de `6cf0d217` **não toca** nenhum arquivo de fonte, layout ou
   CSS — evidência circunstancial que já apontava para causa externa, e
   o rerun limpo confirma: a busca de fonte do Google em build-time
@@ -105,15 +121,19 @@ Rodados diretamente com `pnpm vitest` no sandbox cloud, checkout em
   `scripts/cutover-monitor.test.mjs` — **22/22 passaram**.
 - Suíte unitária completa (`pnpm vitest run tests/unit`): **595 arquivos,
   6922 testes passando + 1 "expected fail" conhecido, zero regressão.**
-- **Todos os 13 check-runs do commit candidato estão verdes**
-  (confirmado via `gh api .../commits/6cf0d217.../check-runs`):
+- **Todos os 13 check-runs do commit candidato final (`16df622`,
+  head atual do PR #100) estão verdes**, confirmado via
+  `gh api repos/Elevstudio-Dev/ElevCRM/commits/16df62251e60fd814c4ef2978a2d4a170d68c876/check-runs`:
   `build-and-size`, `verify` (typecheck + lint + lint:channels + unit +
   shell kit), `invariants` (RLS + governança), `a-tag-veio-da-main`,
   `imagem-do-app-sobe`, `build-and-push` das 3 imagens (app, worker,
   scheduler), `imagens-ok`, `e2e`, `e2e-parte (1)`, `e2e-parte (2)`.
   `promover-stable` segue `skipped`, como esperado (só roda em push de
-  tag de versão, nunca em PR). **CI do commit candidato final: 100%
-  verde, sem merge nem publicação.**
+  tag de versão, nunca em PR). Chegar a esse estado exigiu dois reruns
+  do(s) job(s) de build/boot da imagem do app, pela flakiness de rede
+  documentada na seção 4 — nenhum deles por mudança de código.
+  **CI do commit candidato final: 100% verde, sem merge nem
+  publicação.**
 
 ## 6. Testes pendentes / que dependem do ambiente local
 
