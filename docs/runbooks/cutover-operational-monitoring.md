@@ -64,6 +64,10 @@ roles, grants ou objetos de banco.
    A imagem nao define `USER`: o override precisa de `user: "UID:GID"`
    nao-root no servico `worker`, com o UID numerico conferido e igual
    ao dono de modo 0700 da pasta dedicada do socket.
+   Use `entrypoint: ["node", "--import", "tsx"]` e
+   `command: ["workers/agent-worker/main.ts"]` no override: o entrypoint
+   padrao baseado em pnpm tentou baixar o gerenciador como UID nao-root
+   no ensaio offline. Verifique o Node como PID 1 no artefato candidato.
    A primeira parada usa o Compose original: `docker compose
    -f docker-compose.prod.yml stop -t 45 worker` somente se os 45 s
    excederem o prazo efetivo da configuracao real. Se nao houver
@@ -117,6 +121,14 @@ roles, grants ou objetos de banco.
    uma dependencia degradar ou o limite estourar, nao iniciar outro lote.
    Ajuste o prazo do polling da guarda para cobrir uma coleta fria
    (superior a 4,2 s); a guarda continua verificando o health publico.
+   Use cadencia de 15 s e ao menos um ciclo operacional completo, com
+   coleta no pico, no regime habitual e durante eventos/automacoes reais.
+   Como piso de amostragem, capture ao menos 60 amostras validas e
+   distintas de cada regime que autorizara o corte (15 minutos a 15 s);
+   estenda a observacao se houver lacunas, pouco volume ou carga atipica.
+   Esse piso nao define um limite operacional. Recupere a cobertura e
+   confirme a normalizacao da fila antes de retomar; reconcilie qualquer
+   checkpoint incerto e mantenha os mesmos limites aprovados.
 
 A primeira ativacao exige recriar o **worker**, com parada graciosa no
 fluxo de deploy existente; pode haver uma pausa na tomada de novos jobs.
@@ -163,11 +175,25 @@ registre headers. Sem novos logs de requisicao, a retencao fica apenas
 nas amostras agregadas privadas. A cardinalidade afeta a memoria do
 proxy; verificar um unico host, tamanho da resposta e disco livre.
 
+Aplique primeiro [o diff exato](caddy-cutover.patch) em uma copia revisada
+do Caddyfile, nunca no arquivo em uso durante a preparacao. O override
+deve exigir `${CUTOVER_CADDY_SCRAPE_TOKEN:?token obrigatorio}` e validar
+o formato base64url em privado antes de executar Compose. Sem o token,
+nao valide nem recarregue o Caddyfile.
+
 Simular 200, 403, 503 do app e 502 gerado pelo proxy, conferir
 `subroute`, um contador por resposta e 404 sem token. Mudanca de porta
 Docker pode exigir recriar o Caddy e interromper brevemente o proxy;
 nao usar sem janela e aprovacao separadas. Para reverter, restaurar
 configuracao, retirar porta/segredo, conferir TLS e rotas publicas.
+
+O endpoint de scrape fica em outro servidor/porta e nao entra no
+denominador. O histograma de `subroute` nao tem label de caminho: sondas
+do health feitas pelo host publico ainda entram na contagem. Nao
+subtraia estimativas. Use fonte externa com exclusao comprovada se
+necessario, ou calibre o piso acima do ruido das sondas e exclua janelas
+sem trafego representativo. Reset, perda de serie ou janela abaixo do
+piso invalida a amostra; nao reutilize a taxa antiga.
 
 Sem 5xx, health, progresso da fila, conexoes, locks e capacidade ainda
 permitem observacao conservadora, mas nao veem falhas especificas de

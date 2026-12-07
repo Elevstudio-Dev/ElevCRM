@@ -58,6 +58,20 @@ describe('proximaEspera — a regra de ritmo', () => {
 });
 
 describe('runEventLogDrainLoop', () => {
+  it('does not enter an idle sleep when shutdown starts during the active tick', async () => {
+    const abort = new AbortController();
+    drainEventLog.mockImplementationOnce(async () => {
+      abort.abort();
+      return vazio;
+    });
+    const outcome = await Promise.race([
+      runEventLogDrainLoop({ ...knobs, idleIntervalMs: 1000 }, logger, abort.signal).then(() => 'drained'),
+      new Promise(resolve => setTimeout(() => resolve('sleeping'), 100)),
+    ]);
+    expect(outcome).toBe('drained');
+    expect(drainEventLog).toHaveBeenCalledOnce();
+  });
+
   it('drena com o batchSize dos knobs e para quando abortado', async () => {
     const abort = new AbortController();
     drainEventLog.mockImplementation(() => {

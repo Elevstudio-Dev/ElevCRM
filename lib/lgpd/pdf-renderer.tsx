@@ -31,14 +31,14 @@
  * guarda "se vazio, use X" nunca dispararia; o que resolve é preencher a tela.
  */
 
-import { Document, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
+import type * as ReactPdf from "@react-pdf/renderer";
 import React from "react";
 
 import { env } from "@/lib/env";
 
 import type { ExportPayload } from "./export-collector";
 
-const styles = StyleSheet.create({
+const styles = {
   page: {
     padding: 36,
     fontSize: 10,
@@ -87,7 +87,7 @@ const styles = StyleSheet.create({
     borderTop: "0.5pt solid #e5e7eb",
     paddingTop: 4,
   },
-});
+} as const;
 
 interface Props {
   data: ExportPayload;
@@ -123,7 +123,10 @@ function encarregado(data: ExportPayload): string {
   return data.dpo_email || env.LGPD_DPO_EMAIL || "não informado pelo controlador";
 }
 
-export function LgpdExportPdf({ data, unsignedWarning }: Props): React.ReactElement {
+export function LgpdExportPdf(
+  { data, unsignedWarning }: Props,
+  { Document, Page, Text, View }: Pick<typeof ReactPdf, "Document" | "Page" | "Text" | "View">,
+): React.ReactElement<ReactPdf.DocumentProps> {
   const shortId = data.request_id.slice(0, 8);
 
   return (
@@ -387,7 +390,7 @@ export async function renderLgpdPdf(
   data: ExportPayload,
   options: { unsignedWarning?: boolean } = {},
 ): Promise<Buffer> {
-  const element = <LgpdExportPdf data={data} unsignedWarning={options.unsignedWarning} />;
-  const buf = await renderToBuffer(element);
-  return buf as Buffer;
+  // The worker loads this TSX file as CommonJS; React PDF requires native ESM exports.
+  const pdf = await import("@react-pdf/renderer");
+  return pdf.renderToBuffer(LgpdExportPdf({ data, unsignedWarning: options.unsignedWarning }, pdf));
 }
