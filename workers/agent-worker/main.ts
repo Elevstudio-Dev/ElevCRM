@@ -462,25 +462,29 @@ export async function startWorker(
     cutoverDb?.close();
     cutoverDb?.closeAllConnections();
     loopsAbort.abort();
-    await Promise.all([drainLoop, eventLogLoop, healthLoop, cronLoop, sessionWatchdogLoop, flywheelLoop]);
-    await workerLoop;
     let graceTimer: NodeJS.Timeout | undefined;
     const grace = new Promise<'grace'>((resolve) => {
       graceTimer = setTimeout(() => resolve('grace'), env.SHUTDOWN_GRACE_MS);
     });
+    const drain = async () => {
+      await Promise.all([drainLoop, eventLogLoop, healthLoop, cronLoop, sessionWatchdogLoop, flywheelLoop, workerLoop]);
+      await Promise.all([...inFlight]);
+      await pool.end();
+      return 'drained' as const;
+    };
     const outcome = await Promise.race([
-      Promise.all([...inFlight]).then(() => 'drained' as const),
+      drain().catch(() => 'failed' as const),
       grace,
     ]);
     clearTimeout(graceTimer);
-    if (outcome === 'grace') {
-      log.error('shutdown: jobs em curso não drenaram no prazo — saindo sem esperar', {
+    if (outcome !== 'drained') {
+      log.error('shutdown: worker não drenou completamente', {
+        outcome,
         grace_ms: env.SHUTDOWN_GRACE_MS,
         in_flight: inFlight.size,
       });
       process.exit(1);
     }
-    await pool.end();
     log.info('worker encerrado limpo', {});
     resolveStopped();
   };

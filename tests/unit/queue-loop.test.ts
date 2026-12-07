@@ -195,4 +195,42 @@ describe("rodarLoopDaFila", () => {
     // diante o relógio governa.
     expect(relogio).toHaveBeenCalledTimes(2);
   });
+
+  it('does not start a claim after shutdown while the queue clock was pending', async () => {
+    let stopping = false;
+    const claim = vi.fn(async () => []);
+    await rodarLoopDaFila({
+      relogio: async () => {
+        stopping = true;
+        return 0;
+      },
+      claimar: claim,
+      aoClaimar: () => undefined,
+      dormir: async () => undefined,
+      deveParar: () => stopping,
+      intervalos: INTERVALOS,
+      log: logSpy(),
+    });
+    expect(claim).toHaveBeenCalledTimes(1);
+  });
+
+  it('still dispatches work claimed before shutdown for draining', async () => {
+    let stopping = false;
+    const job = { id: 'already-claimed' };
+    const claim = vi.fn(async () => {
+      stopping = true;
+      return [job];
+    });
+    const dispatch = vi.fn();
+    await rodarLoopDaFila({
+      relogio: async () => null,
+      claimar: claim,
+      aoClaimar: dispatch,
+      dormir: async () => undefined,
+      deveParar: () => stopping,
+      intervalos: INTERVALOS,
+      log: logSpy(),
+    });
+    expect(dispatch).toHaveBeenCalledExactlyOnceWith([job]);
+  });
 });

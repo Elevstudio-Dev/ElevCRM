@@ -24,10 +24,15 @@ export function readConfig(env) {
     CUTOVER_MONITOR_PROJECT_REF: projectRef, CUTOVER_MONITOR_ENVIRONMENT: environment,
     CUTOVER_MONITOR_TRAFFIC_FILE: trafficFile, CUTOVER_MONITOR_DISK_PATH: diskPath,
     CUTOVER_MONITOR_CADDY_METRICS: caddyMetrics, CUTOVER_MONITOR_CADDY_SERVER: caddyServer,
+    CUTOVER_MONITOR_CADDY_TOKEN: caddyToken,
+    CUTOVER_MONITOR_MIN_TRAFFIC_REQUESTS: minRequests,
   } = env;
+  const minTrafficRequests = Number(minRequests ?? (environment === 'production' ? NaN : 1));
   if (!/^[a-zA-Z0-9_-]{43,128}$/.test(token ?? '') || !/^[a-z0-9]{20}$/.test(projectRef ?? '')
     || !['production', 'staging', 'local'].includes(environment) || !diskPath || !dbSocket?.startsWith('/')
     || Boolean(trafficFile) === Boolean(caddyMetrics) || (caddyMetrics && !/^[\w.-]+$/.test(caddyServer ?? ''))
+    || (caddyMetrics && environment === 'production' && (!/^[\w-]{43,128}$/.test(caddyToken ?? '') || caddyToken === token))
+    || !Number.isSafeInteger(minTrafficRequests) || minTrafficRequests < 1
     || (environment === 'production' ? projectRef !== crmRef : projectRef === crmRef)) {
     throw new Error('invalid_monitor_configuration');
   }
@@ -40,8 +45,8 @@ export function readConfig(env) {
     return url;
   }
   return {
-    token, projectRef, environment, dbSocket, trafficFile, diskPath, caddyServer,
-    caddyUrl: caddyMetrics ? probe(caddyMetrics, 2019, '/metrics') : undefined,
+    token, projectRef, environment, dbSocket, trafficFile, diskPath, caddyServer, caddyToken, minTrafficRequests,
+    caddyUrl: caddyMetrics ? probe(caddyMetrics, 9188, '/metrics') : undefined,
     appUrl: probe(env.CUTOVER_MONITOR_APP_HEALTH, 3000, '/api/v1/health'),
   };
 }
@@ -83,10 +88,10 @@ export function createFeed(config, inputs, now = Date.now) {
         const time = Date.parse(row?.sampledAt);
         if (row?.environment !== config.environment || row.projectRef !== config.projectRef
           || !Number.isFinite(time) || time > now() || now() - time > maxAge
-          || !Number.isSafeInteger(row.requests) || row.requests <= 0
+          || !Number.isSafeInteger(row.requests) || row.requests < (config.minTrafficRequests ?? 1)
           || !Number.isSafeInteger(row.errors) || !number(row.errors, row.requests)) throw new Error('invalid_traffic');
         oldest = Math.min(oldest, time);
-        return { errorRate: row.errors / row.requests };
+        return { errorRate: row.errors / row.requests, trafficRequests: row.requests, trafficErrors: row.errors };
       }),
     ]);
     const unavailable = Object.keys(sources).filter((key) => sources[key] !== 'ok');
@@ -196,7 +201,7 @@ export function caddyTraffic(read, config, now = Date.now) {
       const row = /^caddy_http_request_duration_seconds_count\{([^{}]*)\}\s+(\d+)\s*$/.exec(line);
       if (!row) continue;
       const labels = Object.fromEntries([...row[1].matchAll(/([a-z_]+)="([^"\\]*)"/g)].map(([, key, val]) => [key, val]));
-      if (labels.server !== config.caddyServer || labels.handler !== 'reverse_proxy'
+      if (labels.server !== config.caddyServer || labels.handler !== 'subroute'
         || (config.environment === 'production' && labels.host !== 'elevcrm.elevstudio.com.br')
         || !/^[1-5][0-9]{2}$/.test(labels.code ?? '') || !/^[A-Z]+$/.test(labels.method ?? '')) continue;
       const key = `${labels.code}:${labels.method}`;
@@ -221,8 +226,9 @@ export function caddyTraffic(read, config, now = Date.now) {
   };
 }
 
-async function readCaddy(url, signal) {
-  const response = await fetch(url, { signal, redirect: 'error', cache: 'no-store' });
+async function readCaddy(url, token, signal) {
+  const response = await fetch(url, { signal, redirect: 'error', cache: 'no-store',
+    headers: token ? { 'X-Cutover-Scrape-Token': token } : {} });
   if (!response.ok || !response.body) { await response.body?.cancel(); throw new Error('caddy_probe_failed'); }
   let size = 0;
   const chunks = [];
@@ -265,7 +271,7 @@ async function start() {
     worker: (signal) => readWorkerSocket(config, '/cutover-worker-health', signal),
     capacity: (signal) => capacity(config.diskPath, signal),
     traffic: config.caddyUrl
-      ? caddyTraffic((signal) => readCaddy(config.caddyUrl, signal), config)
+      ? caddyTraffic((signal) => readCaddy(config.caddyUrl, config.caddyToken, signal), config)
       : () => trafficSnapshot(config.trafficFile),
   });
   server.maxConnections = 16;

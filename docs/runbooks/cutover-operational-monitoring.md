@@ -23,10 +23,10 @@ ao banco. Nao faz migracao, nao publica no Caddy e nao requer socket Docker.
   de `/healthz` nem detalhes de sessoes. Uma resposta HTTP 200 degradada nao passa.
 - Linux: utilizacao de CPU em amostra de 250 ms, memoria por `MemAvailable`
   e ocupacao calculada pelos blocos disponiveis no filesystem configurado.
-- Caddy: delta de respostas de um so servidor/handler reverse proxy, com
+- Caddy: delta de respostas da rota externa `subroute`, com
   label do host do CRM obrigatorio em producao. `errorRate` e a fracao de
   respostas 5xx. Nao se usa contador do admin, health check nem ausencia de
-  trafego como substituto da taxa. A primeira leitura, reset, janela vazia
+  trafego como substituto da taxa. A primeira leitura, reset, amostra insuficiente
   ou fonte ausente devolvem 503. [Metricas oficiais do Caddy](https://caddyserver.com/docs/metrics).
 
 `GET /cutover-health` retorna `contractVersion: 1`, `environment`,
@@ -57,11 +57,16 @@ roles, grants ou objetos de banco.
    Na janela aprovada, com o Compose existente e um override privado
    do worker apontando para o digest revisado, confira que o override
    afeta somente `worker` e que nao publica portas:
-   `docker compose -f compose.yaml -f compose.cutover.yaml config --services`.
-   Em seguida: `docker compose -f compose.yaml -f compose.cutover.yaml
-   up -d --no-deps --no-build worker`. Use os nomes reais dos arquivos
-   do host e confira prontidao, fila e retomada dos jobs antes de iniciar
-   o monitor.
+   `docker compose -f docker-compose.prod.yml -f compose.cutover.yaml config --services`.
+   Confirme a imagem anterior por digest, o UID do worker, a permissao
+   do diretorio e o entrypoint em Linux descartavel. Defina
+   `stop_grace_period` maior do que `SHUTDOWN_GRACE_MS` no override.
+   A primeira parada usa o Compose original: `docker compose
+   -f docker-compose.prod.yml stop -t 45 worker` somente se os 45 s
+   excederem o prazo efetivo da configuracao real. Se nao houver
+   encerramento normal, nao avance. So entao: `docker compose
+   -f docker-compose.prod.yml -f compose.cutover.yaml up -d --no-deps
+   --no-build worker`. Confira prontidao, fila e retomada dos jobs.
 2. Em Linux, execute `node scripts/cutover-monitor.mjs` sob usuario de
    servico sem root, com Node 22+ e dependencias congeladas do repositorio.
    Use o mecanismo de segredos do operador; nao coloque valores no comando,
@@ -77,11 +82,18 @@ roles, grants ou objetos de banco.
      Docker do CRM. Nao monte /, o socket Docker ou volumes de dados.
    - **Uma** fonte HTTP: `CUTOVER_MONITOR_CADDY_METRICS` apontando a
      um endpoint **apenas de metricas** em loopback e
-     `CUTOVER_MONITOR_CADDY_SERVER` com o label confirmado, ou
+     `CUTOVER_MONITOR_CADDY_SERVER` com o label confirmado e
+     `CUTOVER_MONITOR_CADDY_TOKEN` separado do token do feed, ou
      `CUTOVER_MONITOR_TRAFFIC_FILE` com snapshot JSON atualizado
      atomicamente por um coletor confiavel existente. O arquivo privado
      contem apenas `projectRef`, `environment`, `sampledAt`, `requests`,
      `errors`, sendo os dois ultimos contagens do mesmo intervalo.
+   - `CUTOVER_MONITOR_MIN_TRAFFIC_REQUESTS`: minimo de requisicoes por
+     janela de coleta, obrigatorio em producao. Fixar com o operador apos
+     observar o ruido das sondas e o volume por horario. Se a janela
+     nao tiver volume suficiente, o feed devolve 503 em vez de interpretar
+     ausencia de erros como saude. O feed valido entrega tambem os dois
+     contadores para auditoria do denominador.
 3. Se empacotado em container, avaliar rede host no Linux para manter o
    bind em 127.0.0.1 real. Nao publicar uma porta em 0.0.0.0. A configuracao
    atual mostrada da VPS nao demonstrou contadores HTTP de trafego
@@ -113,3 +125,48 @@ e revogue o token. Para voltar ao worker anterior, remova so o override,
 confira o digest anterior e use `docker compose -f compose.yaml up -d
 --no-deps --no-build worker` em janela aprovada. Sem o feed, a guarda
 deve recusar novas gravacoes.
+
+## Caddy: configuracao candidata, nao aplicada
+
+Preferir agregador existente com contadores reais. As evidencias anteriores
+da VPS nao mostram contadores HTTP nem logs de acesso utilizaveis.
+Se for necessario alterar o Caddy, a mudanca candidata nao toca a rota
+publica nem a API administrativa:
+
+```diff
+ {
+     email {$ACME_EMAIL}
++    metrics {
++        per_host
++    }
+ }
++http://:9188 {
++    @scrape {
++        path /metrics
++        header X-Cutover-Scrape-Token {$CUTOVER_CADDY_SCRAPE_TOKEN}
++    }
++    route {
++        metrics @scrape
++        respond 404
++    }
++}
+```
+
+Em override privado, acrescente ao Caddy apenas `127.0.0.1:9188:9188`
+e o segredo especifico do scrape. Nao exponha `2019`, nao publique em
+`0.0.0.0` no host e nao habilite logs de acesso. Confirme isolamento de
+outras redes. Nao deixe token vazio, nao mostre config expandida e nao
+registre headers. Sem novos logs de requisicao, a retencao fica apenas
+nas amostras agregadas privadas. A cardinalidade afeta a memoria do
+proxy; verificar um unico host, tamanho da resposta e disco livre.
+
+Simular 200, 403, 503 do app e 502 gerado pelo proxy, conferir
+`subroute`, um contador por resposta e 404 sem token. Mudanca de porta
+Docker pode exigir recriar o Caddy e interromper brevemente o proxy;
+nao usar sem janela e aprovacao separadas. Para reverter, restaurar
+configuracao, retirar porta/segredo, conferir TLS e rotas publicas.
+
+Sem 5xx, health, progresso da fila, conexoes, locks e capacidade ainda
+permitem observacao conservadora, mas nao veem falhas especificas de
+rotas. Uma operacao excepcional sem 5xx exigiria aprovacao explicita,
+fingerprint separado e cobertura demonstrada de rotas criticas.
