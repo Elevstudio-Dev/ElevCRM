@@ -18,13 +18,21 @@
 
 ## 2. Commit candidato
 
-`6cf0d2176729999c5fdff41789b4da953088b5aa` — "Keep the event drain active
-under the worker entrypoint". Revisado integralmente nesta sessão (diff
-completo lido, lógica conferida arquivo a arquivo). É o commit mais novo
-da branch; o handover anterior citava `12c6f1b3` como último ponto
-conhecido — **divergência já corrigida e confirmada com o usuário**.
+**Código:** `6cf0d2176729999c5fdff41789b4da953088b5aa` — "Keep the event
+drain active under the worker entrypoint". Revisado integralmente nesta
+sessão (diff completo lido, lógica conferida arquivo a arquivo). Era o
+commit mais novo da branch quando a investigação começou; o handover
+anterior citava `12c6f1b3` como último ponto conhecido — **divergência
+já corrigida e confirmada com o usuário**. Nenhuma mudança de código
+foi necessária por cima dele (seção 4).
+
+**Head atual do PR #100:** `ab66ca5cc279d51a05c3bf927937b24cdbc057c2` —
+os dois commits em cima de `6cf0d217` são só este documento de handover
+(docs, sem mudança de código), empurrados por esta sessão. É o commit
+com CI 100% verde confirmado na seção 5.
 
 Histórico da branch (mais novo primeiro):
+`ab66ca5` (docs, esta sessão) → `16df622` (docs, esta sessão) →
 `6cf0d217` → `12c6f1b3` → `e29ea46f` → `5e1bef2f` → `1924ee07` (merge
 da release 1.39.0, base da branch).
 
@@ -98,14 +106,53 @@ investigadas sem suposição:
   `app/design/lib/fonts.ts`) sofreu variabilidade de
   rede/infraestrutura do runner do GitHub Actions naquela execução
   específica, não um defeito introduzido pela mudança.
-- **Nenhuma correção de código foi necessária.** Se o mesmo erro voltar
-  a aparecer de forma **persistente** (não apenas numa execução
-  isolada), a correção determinística recomendada — não aplicada
-  porque a causa não é reprodutível — é hospedar os arquivos de fonte
-  localmente (`next/font/local`) em vez de depender do fetch em
-  build-time de `next/font/google`, preservando pesos, variáveis CSS e
-  identidade visual atuais. Isso eliminaria a dependência de rede do
-  build sem mudar a aparência do CRM.
+- **Atualização após uma terceira rodada de CI** (no commit final
+  `ab66ca5`, ainda só documentação): o mesmo erro voltou a aparecer,
+  agora em **`e2e-parte (1)`** (etapa "Build de produção com o
+  ambiente do E2E", fora de Docker) — e **`e2e-parte (2)`** falhou na
+  mesma rodada por uma causa DIFERENTE e claramente de infraestrutura
+  (`error from registry: Rate exceeded` do Docker Hub ao baixar a
+  imagem do Inbucket, seguido de `failed to bind host port
+  0.0.0.0:54324/tcp: address already in use` — nunca chegou a rodar
+  um teste Playwright). As duas voltaram a **sucesso** no rerun
+  seguinte, de novo sem qualquer mudança de código. Contando as três
+  rodadas de CI desta sessão, todo job que tocou a build do Next (seja
+  em Docker, seja fora) teve pelo menos uma falha de fonte que se
+  resolveu no rerun imediato — um padrão 100% consistente com
+  flakiness de rede do runner do GitHub Actions ao alcançar
+  `fonts.gstatic.com`/`fonts.googleapis.com`, não com um defeito do
+  código (o sandbox cloud desta sessão, por comparação, alcançou
+  `fonts.googleapis.com` sem qualquer problema).
+- **Nenhuma correção de código foi aplicada nesta sessão** — dado esse
+  padrão (toda falha resolvida por um simples rerun, sem excação),
+  tratar como bug determinístico seria especulativo. A correção
+  recomendada para quem tiver tempo e ambiente de revisão visual
+  (Docker local/preview) é migrar de `next/font/google` para
+  `next/font/local`, auto-hospedando os arquivos de fonte e eliminando
+  o fetch em build-time. Escopo levantado nesta sessão:
+  - `app/layout.tsx`: 3 famílias usadas em TODA página —
+    `Source_Sans_3` (variável, subsets `latin`/`latin-ext`),
+    `IBM_Plex_Sans` (pesos 500/600/700), `IBM_Plex_Mono` (pesos
+    400/500). **Esta é a tipografia real do produto** — qualquer
+    migração aqui exige comparação visual antes/depois.
+  - `app/design/lib/fonts.ts`: 9 famílias (`Bricolage_Grotesque`,
+    `Plus_Jakarta_Sans`, `Fraunces`, `Manrope`,
+    `Atkinson_Hyperlegible`, `Source_Serif_4`, `IBM_Plex_Sans`,
+    `IBM_Plex_Mono`, `JetBrains_Mono`) usadas só na rota
+    `/design` (showcase do design system, `app/design/layout.tsx`).
+    Nenhum outro arquivo do repositório importa este módulo
+    (confirmado por busca) — sem conteúdo de produto exposto ao
+    usuário final. Migrar é menos urgente, mas o build do Next ainda
+    passa por aqui e qualquer falha de fonte nesta rota também derruba
+    `pnpm build`.
+  - Não executei essa migração aqui: teria que buscar os arquivos de
+    fonte oficiais (confirmei que `fonts.googleapis.com` é alcançável
+    deste sandbox), convertê-los para `next/font/local` preservando
+    pesos/variáveis exatos, e validar visualmente — sem navegador
+    neste ambiente cloud, a validação visual não é confiável, e o
+    risco de uma sutileza errada (peso faltando, métrica diferente)
+    não compensa frente a um problema que já se resolve de forma
+    confiável com um rerun.
 
 ## 5. Testes executados nesta sessão (ambiente cloud, sem Docker local)
 
@@ -121,17 +168,18 @@ Rodados diretamente com `pnpm vitest` no sandbox cloud, checkout em
   `scripts/cutover-monitor.test.mjs` — **22/22 passaram**.
 - Suíte unitária completa (`pnpm vitest run tests/unit`): **595 arquivos,
   6922 testes passando + 1 "expected fail" conhecido, zero regressão.**
-- **Todos os 13 check-runs do commit candidato final (`16df622`,
+- **Todos os 13 check-runs do commit candidato final (`ab66ca5`,
   head atual do PR #100) estão verdes**, confirmado via
-  `gh api repos/Elevstudio-Dev/ElevCRM/commits/16df62251e60fd814c4ef2978a2d4a170d68c876/check-runs`:
+  `gh api repos/Elevstudio-Dev/ElevCRM/commits/ab66ca5cc279d51a05c3bf927937b24cdbc057c2/check-runs`:
   `build-and-size`, `verify` (typecheck + lint + lint:channels + unit +
   shell kit), `invariants` (RLS + governança), `a-tag-veio-da-main`,
   `imagem-do-app-sobe`, `build-and-push` das 3 imagens (app, worker,
   scheduler), `imagens-ok`, `e2e`, `e2e-parte (1)`, `e2e-parte (2)`.
   `promover-stable` segue `skipped`, como esperado (só roda em push de
-  tag de versão, nunca em PR). Chegar a esse estado exigiu dois reruns
-  do(s) job(s) de build/boot da imagem do app, pela flakiness de rede
-  documentada na seção 4 — nenhum deles por mudança de código.
+  tag de versão, nunca em PR). Chegar a esse estado, ao longo das três
+  rodadas de CI investigadas nesta sessão, exigiu vários reruns de
+  jobs que tocam o build do Next (ver seção 4 para a evidência
+  completa de flakiness de rede) — nenhum deles por mudança de código.
   **CI do commit candidato final: 100% verde, sem merge nem
   publicação.**
 
@@ -337,17 +385,20 @@ aprovada**):
 
 ## 12. Próxima ação exata
 
-1. Confirmar o estado final do CI no commit candidato (pode já estar
-   resolvido — reconferir com
-   `gh api repos/Elevstudio-Dev/ElevCRM/commits/6cf0d2176729999c5fdff41789b4da953088b5aa/check-runs`).
-2. Se o build Docker do app voltar a falhar de forma reprodutível (não
-   apenas na primeira tentativa), aplicar a correção determinística da
-   seção 4 (fonte local via `next/font/google` local assets/`next/font/local`)
-   preservando a identidade visual, e empurrar um novo commit no PR
-   #100.
+1. **Já confirmado nesta sessão**: CI 100% verde no head atual do PR
+   #100 (`ab66ca5`). Reconferir só se houver push novo:
+   `gh api repos/Elevstudio-Dev/ElevCRM/pulls/100 --jq .head.sha` e
+   depois `gh api repos/Elevstudio-Dev/ElevCRM/commits/<sha>/check-runs`.
+2. Se o build do Next (Docker ou fora) voltar a falhar no mesmo ponto
+   de forma **persistente** (falhando de novo mesmo após um rerun —
+   nesta sessão, toda falha se resolveu no rerun imediato, então isso
+   ainda não aconteceu), considerar a migração para `next/font/local`
+   descrita na seção 4, com o escopo exato de arquivos/famílias já
+   levantado, preservando a identidade visual, e com validação visual
+   num ambiente que tenha navegador antes de empurrar.
 3. Executar a homologação funcional do worker (seção 6) em Docker local
    ou staging, usando os comandos e critérios de aceite documentados.
-4. Com CI verde e homologação funcional confirmada, revisar o PR #100
+4. Com homologação funcional do worker confirmada, revisar o PR #100
    com o usuário para decidir sobre o merge (fora do escopo desta
    sessão — **não fazer merge sem autorização explícita**).
 5. Só depois do merge e com autorização explícita de janela
