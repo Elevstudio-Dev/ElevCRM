@@ -61,6 +61,9 @@ roles, grants ou objetos de banco.
    Confirme a imagem anterior por digest, o UID do worker, a permissao
    do diretorio e o entrypoint em Linux descartavel. Defina
    `stop_grace_period` maior do que `SHUTDOWN_GRACE_MS` no override.
+   A imagem nao define `USER`: o override precisa de `user: "UID:GID"`
+   nao-root no servico `worker`, com o UID numerico conferido e igual
+   ao dono de modo 0700 da pasta dedicada do socket.
    A primeira parada usa o Compose original: `docker compose
    -f docker-compose.prod.yml stop -t 45 worker` somente se os 45 s
    excederem o prazo efetivo da configuracao real. Se nao houver
@@ -122,7 +125,7 @@ janela separada e aprovada. O monitor separado, por si so, nao exige
 recriar o app, o scheduler, WAHA ou Caddy. Mudancas futuras na coleta do
 Caddy podem exigir recarga. Para desativar, encerre o monitor e o tunel
 e revogue o token. Para voltar ao worker anterior, remova so o override,
-confira o digest anterior e use `docker compose -f compose.yaml up -d
+confira o digest anterior e use `docker compose -f docker-compose.prod.yml up -d
 --no-deps --no-build worker` em janela aprovada. Sem o feed, a guarda
 deve recusar novas gravacoes.
 

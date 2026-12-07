@@ -132,7 +132,7 @@ test('counts only the CRM outer route, including proxy-generated 502s, and rejec
   let fail = 4;
   const row = (host, code, n, handler = 'subroute') => `caddy_http_request_duration_seconds_count{code="${code}",handler="${handler}",host="${host}",method="GET",server="srv0"} ${n}`;
   const read = caddyTraffic(async () => [
-    row('elevcrm.elevstudio.com.br', 200, ok), row('elevcrm.elevstudio.com.br', 502, fail),
+    row('elevcrm.elevstudio.com.br', 200, Number(ok).toExponential()), row('elevcrm.elevstudio.com.br', 502, fail),
     row('elevcrm.elevstudio.com.br', 200, ok, 'reverse_proxy'),
     row('unrelated.example', 503, 300),
   ].join('\n'), { ...config, caddyServer: 'srv0' });

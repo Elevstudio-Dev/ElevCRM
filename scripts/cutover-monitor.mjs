@@ -198,7 +198,7 @@ export function caddyTraffic(read, config, now = Date.now) {
     const series = new Map();
     const text = await read(signal);
     for (const line of text.split('\n')) {
-      const row = /^caddy_http_request_duration_seconds_count\{([^{}]*)\}\s+(\d+)\s*$/.exec(line);
+      const row = /^caddy_http_request_duration_seconds_count\{([^{}]*)\}\s+(\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*$/.exec(line);
       if (!row) continue;
       const labels = Object.fromEntries([...row[1].matchAll(/([a-z_]+)="([^"\\]*)"/g)].map(([, key, val]) => [key, val]));
       if (labels.server !== config.caddyServer || labels.handler !== 'subroute'
