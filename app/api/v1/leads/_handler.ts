@@ -16,6 +16,7 @@ import { camposAlterados } from "@/lib/leads/campos-alterados";
 import { registraFalhaDeAtividade } from "@/lib/leads/activity-write-failure";
 import type { CreateLeadInput, UpdateLeadInput } from "@/lib/schemas";
 import { ehCorrecaoDeMovimentoDaIa } from "@/lib/leads/correcao-humana";
+import { ehCardAbertoDuplicado, MENSAGEM_CARD_ABERTO_JA_EXISTE } from "@/lib/leads/um-card-aberto";
 
 type SB = SupabaseClient;
 
@@ -327,6 +328,9 @@ export async function createLeadHandler(
     .select(LEAD_COLS)
     .single();
 
+  if (ehCardAbertoDuplicado(insErr)) {
+    throw new ApiError(409, "conflict", undefined, ctx.requestId, MENSAGEM_CARD_ABERTO_JA_EXISTE);
+  }
   if (insErr || !lead) {
     throw new ApiError(
       500,

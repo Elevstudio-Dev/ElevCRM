@@ -19952,6 +19952,30 @@ $$;
 
 notify pgrst, 'reload schema';
 
+-- ---- um card ABERTO por contato e funil (migration 0239) ----
+-- Texto igual ao da migration (leia o cabeçalho dela: o que foi medido e por que a trava não derruba a atualização).
+do $$
+declare
+  duplicados int;
+begin
+  select count(*) into duplicados
+    from (
+      select 1
+        from public.crm_leads
+       where status = 'open' and contact_id is not null
+       group by pipeline_id, contact_id
+      having count(*) > 1
+    ) t;
+
+  if duplicados > 0 then
+    raise warning '0239: % contato(s) com mais de um card aberto no mesmo funil — a trava NÃO foi criada. Una os cards duplicados e reaplique esta migration.', duplicados;
+  else
+    create unique index if not exists uniq_crm_leads_um_aberto_por_contato_e_funil
+      on public.crm_leads (pipeline_id, contact_id)
+      where status = 'open' and contact_id is not null;
+  end if;
+end $$;
+
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --
 -- ⚠️ ESTE BLOCO É, DE PROPÓSITO, O ÚLTIMO DO ARQUIVO. Apêndice novo entra ANTES

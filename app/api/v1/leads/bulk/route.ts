@@ -17,6 +17,7 @@ import { requireRole } from "@/lib/auth/require-role";
 import { resolveOwnerPatch } from "@/lib/leads/owner-patch";
 import { emitLeadActivity, stageChangeReason } from "@/lib/leads/activity-emitter";
 import { registraFalhaDeAtividade } from "@/lib/leads/activity-write-failure";
+import { ehCardAbertoDuplicado, MENSAGEM_CARD_ABERTO_JA_EXISTE } from "@/lib/leads/um-card-aberto";
 import { bulkLeadActionSchema, validateRequest } from "@/lib/schemas";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -133,6 +134,7 @@ export async function POST(req: NextRequest): Promise<Response> {
         })
         .in("id", visibleIds)
         .select("id");
+      if (ehCardAbertoDuplicado(error)) return fail("conflict", MENSAGEM_CARD_ABERTO_JA_EXISTE, 409, { requestId });
       if (error) return fail("internal_error", error.message, 500, { requestId });
       updatedCount = data?.length ?? 0;
 
