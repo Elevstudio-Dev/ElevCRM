@@ -12,6 +12,8 @@ import { registerAction } from "@/lib/automation/actions";
 import type { ActionCtx, ActionResultDetail } from "@/lib/automation/types";
 import type { HandlerCtx } from "@/lib/api/handlers/types";
 import { createLeadHandler, moveLeadHandler } from "@/app/api/v1/leads/_handler";
+import { ApiError } from "@/lib/api/types";
+import { MENSAGEM_CARD_ABERTO_JA_EXISTE } from "@/lib/leads/um-card-aberto";
 
 async function execute(ctx: ActionCtx, config: Record<string, unknown>): Promise<ActionResultDetail> {
   const pipelineId = typeof config.pipeline_id === "string" ? config.pipeline_id : null;
@@ -50,6 +52,10 @@ async function execute(ctx: ActionCtx, config: Record<string, unknown>): Promise
     }
     return { type: "create_or_move_lead", status: "skipped", detail: { reason: "no_lead_or_contact" } };
   } catch (err) {
+    // O contato já tem card aberto neste funil (migration 0239): criar outro não é o que a regra quer, e não é falha.
+    if (err instanceof ApiError && err.status === 409 && err.message === MENSAGEM_CARD_ABERTO_JA_EXISTE) {
+      return { type: "create_or_move_lead", status: "skipped", detail: { reason: "contact_has_open_lead" } };
+    }
     return {
       type: "create_or_move_lead",
       status: "failed",

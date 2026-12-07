@@ -47,6 +47,7 @@ import { ehIdentificadorTecnico, rotuloDoContato, SEM_NOME } from "@/lib/contact
 
 import { emitLeadActivity } from "./activity-emitter";
 import { TAG_DE_ANUNCIO } from "./atribuicao-de-anuncio";
+import { ehCardAbertoDuplicado } from "./um-card-aberto";
 
 /**
  * O rótulo que aparece no card do funil quando o lead nasceu de um clique em
@@ -250,6 +251,10 @@ export async function garantirLeadDaConversa(
     })
     .select("id")
     .single();
+
+  // Perder a disputa NÃO é falha: duas mensagens do mesmo contato chegaram juntas, as duas passaram pelo "já existe?"
+  // do passo 2 e a trava do banco deixou só uma inserir (`um-card-aberto.ts`). O card que ficou é o do contato.
+  if (ehCardAbertoDuplicado(error)) return { criado: false, motivo: "ja_existe" };
 
   if (error || !lead) {
     return { criado: false, motivo: "erro", detalhe: error?.message.slice(0, 120) };

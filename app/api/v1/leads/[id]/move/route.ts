@@ -18,6 +18,7 @@ import { moveLeadSchema, validateRequest } from "@/lib/schemas";
 import { createClient } from "@/lib/supabase/server";
 import { emitLeadActivity, stageChangeReason } from "@/lib/leads/activity-emitter";
 import { registraFalhaDeAtividade } from "@/lib/leads/activity-write-failure";
+import { ehCardAbertoDuplicado, MENSAGEM_CARD_ABERTO_JA_EXISTE } from "@/lib/leads/um-card-aberto";
 
 export const dynamic = "force-dynamic";
 
@@ -96,6 +97,10 @@ export async function POST(
     .select("id")
     .maybeSingle();
 
+  if (ehCardAbertoDuplicado(updErr)) {
+    // Reabrir um card ganho/perdido (o gatilho faz isso ao voltar a uma etapa ativa) com outro já aberto do mesmo contato.
+    return fail("conflict", MENSAGEM_CARD_ABERTO_JA_EXISTE, 409, { requestId });
+  }
   if (updErr) {
     return fail("internal_error", updErr.message, 500, { requestId });
   }

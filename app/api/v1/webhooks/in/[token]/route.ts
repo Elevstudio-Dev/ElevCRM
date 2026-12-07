@@ -17,6 +17,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createLeadHandler } from "@/app/api/v1/leads/_handler";
 import { emitLeadActivity } from "@/lib/leads/activity-emitter";
 import { classificarLeadInicial, type ResultadoClassificacaoInicial } from "@/lib/leads/classificacao-inicial";
+import { MENSAGEM_CARD_ABERTO_JA_EXISTE } from "@/lib/leads/um-card-aberto";
 import type { CreateLeadInput } from "@/lib/schemas";
 import { mapInboundPayload, verifyInboundSignature, type FieldMap } from "@/lib/webhooks/inbound";
 import { encontrarContatoPorTelefoneComNome } from "@/lib/channels/contato-por-telefone";
@@ -503,7 +504,10 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
     ...(externalId ? { external_id: externalId } : {}),
   };
 
-  let lead: Record<string, unknown>;
+  let lead: Record<string, unknown> | null = null;
+  // O contato já tinha card ABERTO neste funil (a trava da migration 0239): a captação usa esse card em vez de
+  // criar um segundo. Quem preenche o formulário de novo não pode receber erro nem ganhar um card duplicado.
+  let leadJaAberto = false;
   try {
     lead = await createLeadHandler(
       admin,
@@ -515,7 +519,22 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
       leadInput,
     );
   } catch (err) {
-    if (err instanceof ApiError) {
+    if (err instanceof ApiError && err.status === 409 && err.message === MENSAGEM_CARD_ABERTO_JA_EXISTE && contactId) {
+      const { data: aberto } = await admin
+        .from("crm_leads")
+        .select("id")
+        .eq("organization_id", source.organization_id)
+        .eq("contact_id", contactId)
+        .eq("pipeline_id", source.default_pipeline_id)
+        .eq("status", "open")
+        .limit(1)
+        .maybeSingle();
+      if (aberto) {
+        lead = { id: (aberto as { id: string }).id };
+        leadJaAberto = true;
+      }
+    }
+    if (!leadJaAberto && err instanceof ApiError) {
       // Corrida do retry: dois POSTs simultâneos com o mesmo external_id
       // passam ambos pelo fast-path; o índice único derruba o segundo INSERT
       // (23505) — re-seleciona o vencedor e responde idempotente.
@@ -546,8 +565,9 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
       });
       return fail(err.code, err.message ?? "erro", err.status, { requestId });
     }
-    throw err;
+    if (!leadJaAberto) throw err;
   }
+  if (!lead) throw new Error("webhooks.inbound: nenhum lead resolvido após a criação");
 
   await admin
     .from("webhook_sources")
@@ -629,7 +649,8 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
     ...dadosDaCaptacao,
     leadId: String(lead.id),
     contactId: contactId ?? null,
-    outcome: "criado",
+    // Card que já estava aberto não é "criado": o dado do formulário fica neste registro de captação.
+    outcome: leadJaAberto ? "duplicado" : "criado",
   });
 
   // ELEGIBILIDADE DA IA (caso 1): uma submissão do Respondi é uma origem
