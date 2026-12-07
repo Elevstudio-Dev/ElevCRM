@@ -61,6 +61,7 @@ if (!sentryDsn) {
 }
 
 import http from 'node:http';
+import { startCutoverDb } from './cutover-db';
 import { hostname } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -246,6 +247,8 @@ export async function startWorker(
   });
   const address = server.address();
   const port = typeof address === 'object' && address !== null ? address.port : env.HEALTH_PORT;
+  const cutoverDb = startCutoverDb(pool, process.env, { apiUrl: env.NEXT_PUBLIC_SUPABASE_URL, dbUrl: env.SUPABASE_DB_URL },
+    (code) => log.warn(code, {}));
 
   let shuttingDown = false;
   const inFlight = new Set<Promise<void>>();
@@ -456,6 +459,8 @@ export async function startWorker(
     clearInterval(holdsTimer);
     server.close();
     server.closeIdleConnections();
+    cutoverDb?.close();
+    cutoverDb?.closeAllConnections();
     loopsAbort.abort();
     await Promise.all([drainLoop, eventLogLoop, healthLoop, cronLoop, sessionWatchdogLoop, flywheelLoop]);
     await workerLoop;
