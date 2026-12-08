@@ -5,6 +5,272 @@
 > Claude Code no computador Windows continue o corte sem repetir a
 > investigação. Não contém segredos, tokens, senhas nem informação dos
 > backups privados.
+>
+> **Atualizado em 2026-12-08** com o relatório final consolidado dos
+> 12 itens de entrega da "AUTORIZAÇÃO DE CONTINUIDADE — AMBIENTE
+> CLOUD", após uma terceira rodada de CI que fechou sem nenhum rerun.
+> A frente cloud encerra aqui; os detalhes completos de cada item
+> seguem nas seções numeradas abaixo deste relatório.
+
+## Relatório final consolidado — 12 itens de entrega
+
+### 1. PR #100 atualizado
+
+Aberto, **draft**, base `main`, head
+`feat/cutover-operational-monitoring`, **7 commits**, `mergeable: true`
+(sem conflito com `main`). Nenhum merge, publicação, promoção de
+`stable`, acesso a produção ou alteração de VPS foi feito em nenhum
+momento desta sessão.
+
+### 2. Commit candidato final
+
+**`99327e6960ad71384d33c66aad5df9e613d88fae`** — head atual do PR #100.
+
+Histórico completo (mais novo primeiro):
+`99327e6` → `ab66ca5` → `16df622` → `6cf0d217` → `12c6f1b3` →
+`e29ea46f` → `5e1bef2f` → `1924ee07` (merge da release 1.39.0, base da
+branch).
+
+**Confirmação explícita**: os três commits empurrados por esta sessão
+em cima de `6cf0d217` (`16df622`, `ab66ca5`, `99327e6`) modificam
+**exclusivamente** `docs/runbooks/cutover-handover-ambiente-local.md`
+— confirmado por diffstat:
+
+```
+$ git diff --stat 6cf0d2176729999c5fdff41789b4da953088b5aa..99327e6960ad71384d33c66aad5df9e613d88fae
+ docs/runbooks/cutover-handover-ambiente-local.md | 405 +++++++++++++++++++++++
+ 1 file changed, 405 insertions(+)
+```
+
+Nenhuma linha de código de produto, teste, workflow, configuração ou
+schema foi tocada depois do commit de código `6cf0d217`. O comportamento
+do CRM, do worker e do feed de monitoramento no commit candidato final é
+**idêntico** ao de `6cf0d217` — a única mudança é documentação.
+
+### 3. Diagnóstico da falha de CI (instabilidade do Google Fonts)
+
+Ver seção 4 (detalhada) abaixo. Resumo executivo:
+
+- **Causa**: Turbopack tentando buscar os arquivos de
+  `IBM Plex Sans` via `next/font/google` (`fonts.gstatic.com`/
+  `fonts.googleapis.com`) em build-time, dentro do runner do GitHub
+  Actions — ocorre tanto em build Docker quanto em `pnpm build` nu
+  (etapa de E2E).
+- **Classificação**: **instabilidade de rede intermitente do runner**,
+  não defeito de código. Evidência: ao longo de **3 rodadas completas**
+  de CI nesta sessão, toda vez que esse erro apareceu (4 ocorrências
+  distintas, em jobs diferentes: `build-and-push` do app,
+  `imagem-do-app-sobe`, `e2e-parte (1)`), um rerun **sem nenhuma
+  mudança de código** resolveu a falha. Na terceira e última rodada,
+  com o commit final já parado, **nenhum job falhou** — 13/13 verdes
+  de primeira.
+- **Por que não é o código**: o diff de `6cf0d217` não toca nenhum
+  arquivo de fonte, layout ou CSS; o mesmo código built com sucesso e
+  com falha em tentativas diferentes, nos mesmos jobs. Esse padrão
+  (sucesso/falha alternando sem mudança de entrada) é a própria
+  definição de flakiness externa, não de bug reproduzível.
+- **Correção de código**: **nenhuma foi aplicada**, por instrução
+  explícita desta rodada ("não altere o carregamento das fontes") e
+  porque a causa não se qualifica como reproduzível. O escopo de uma
+  eventual migração para `next/font/local` (caso o padrão volte a se
+  repetir de forma persistente) está levantado na seção 4, para quem
+  tiver navegador disponível para validação visual.
+
+### 4. Resultado do CI — evidência dos 13 checks aprovados
+
+Confirmado via
+`gh api repos/Elevstudio-Dev/ElevCRM/commits/99327e6960ad71384d33c66aad5df9e613d88fae/check-runs`,
+na rodada final, **sem nenhum rerun**:
+
+```
+e2e: completed/success
+promover-stable: completed/skipped
+imagens-ok: completed/success
+build-and-push (elevcrm-scheduler, Dockerfile.scheduler, Elev CRM scheduler): completed/success
+build-and-push (elevcrm, Dockerfile, Elev CRM): completed/success
+build-and-push (elevcrm-worker, Dockerfile.worker, Elev CRM worker): completed/success
+imagem-do-app-sobe: completed/success
+build-and-size: completed/success
+invariants: completed/success
+verify: completed/success
+e2e-parte (2): completed/success
+e2e-parte (1): completed/success
+a-tag-veio-da-main: completed/success
+```
+
+13 checks, 12 `success` + 1 `skipped` (`promover-stable`, esperado em
+PR — só roda em push de tag de versão). **Zero falhas, zero reruns
+nesta rodada.**
+
+### 5. Evidências da correção do worker
+
+Duas correções de código, ambas preservadas e testadas (diff completo
+em `6cf0d217`, lido integralmente nesta sessão):
+
+- **CommonJS/ESM do gerador de PDF** (`lib/lgpd/pdf-renderer.tsx`):
+  import estático de `@react-pdf/renderer` substituído por
+  `import type` + `import()` dinâmico dentro de `renderLgpdPdf`.
+  Testado por `tests/unit/lgpd-pdf-controlador.test.tsx` e pelo novo
+  `tests/unit/event-log-worker-entrypoint.test.ts`, que sobe o
+  entrypoint real via `node --import tsx` e renderiza um PDF LGPD
+  sintético — **passou**.
+- **Condição de corrida no SIGTERM** (`lib/event-log/drain-loop.ts`):
+  `esperar()` manual substituída pelo `setTimeout` abortável de
+  `node:timers/promises`. Testado por
+  `tests/unit/event-log-drain-loop.test.ts` (caso "does not enter an
+  idle sleep when shutdown starts during the active tick") — **passou**.
+- **Shutdown consolidado** (`workers/agent-worker/main.ts`): todo o
+  dreno (loops + `inFlight` + `pool.end()`) agora corre numa única
+  corrida contra o prazo de graça, em vez de esperar os loops
+  incondicionalmente antes de começar a contagem. Cobertura em
+  `tests/unit/queue-loop.test.ts` ("does not start a claim after
+  shutdown...", "still dispatches work claimed before shutdown for
+  draining") — **passou**.
+- **Reclaim de evento travado** (pré-existente, não tocado por este
+  PR, mas cobre o cenário de queda abrupta pedido): confirmado por
+  `tests/unit/dreno-nao-perde-evento.test.ts` — **passou**.
+- **Retry com backoff** (pré-existente): confirmado por
+  `tests/invariants/queue-backoff-do-retry.test.ts`, rodando sob o job
+  `invariants` do CI — **passou**.
+- **Feed/socket do worker** (`workers/agent-worker/cutover-db.ts`,
+  novo neste PR): auth por token com `timingSafeEqual`, transação
+  somente-leitura com timeouts curtos, diretório do socket com
+  permissão restrita — confirmado por
+  `workers/agent-worker/cutover-db.test.ts` — **passou**.
+
+Todos os testes acima rodaram diretamente nesta sessão
+(`pnpm vitest`) e via CI (`verify`, `invariants`). Nenhum deles exigiu
+Docker. O que falta é só a confirmação do comportamento dentro da
+**imagem empacotada real** (seção 6).
+
+### 6. Contrato definitivo do feed de monitoramento
+
+Documentado por completo em
+[`docs/runbooks/cutover-operational-monitoring.md`](cutover-operational-monitoring.md),
+seção "Fontes e contrato". Resumo:
+
+- `GET /cutover-health` (porta `127.0.0.1:8788`, processo Node
+  separado e opcional — só ativa com `CUTOVER_MONITOR_ENABLED=1`).
+- Resposta: `contractVersion: 1`, `environment`, `projectRef`,
+  `sampledAt`, `valid`, `sources`, `unavailable`, e `metrics` (só se
+  `valid`). Contagens são inteiros; idades/latência em ms; pressões e
+  taxas são fração 0–1.
+- Validade máxima da amostra: 60 s. Coleta a cada 15 s, teto de
+  4,2 s, sem overlap. Token Bearer, acesso só local, sem query string,
+  sem CORS, sem dado pessoal ou mensagem de erro de dependência.
+- Fontes: agregado privado do worker (via socket Unix,
+  `/cutover-db` e `/cutover-worker-health`), `/api/v1/health` do app,
+  CPU/memória/disco locais, e Caddy (delta de `subroute` 5xx, quando
+  configurado).
+- **Revisão de segurança feita nesta sessão** (linha a linha de
+  `scripts/cutover-monitor.mjs` e `workers/agent-worker/cutover-db.ts`):
+  nenhuma mudança foi necessária — já atende ausência de exposição
+  pública indevida e ausência de dados sensíveis (detalhe completo na
+  seção 7).
+
+### 7. Configuração candidata do Caddy
+
+Diff exato pronto em
+[`docs/runbooks/caddy-cutover.patch`](caddy-cutover.patch); procedimento
+de ativação/simulação/rollback na seção "Caddy: configuracao
+candidata, nao aplicada" do runbook principal (detalhe na seção 8
+abaixo). Pontos chave confirmados nesta revisão:
+
+- Porta dedicada `9188`, bind `127.0.0.1:9188:9188` no override
+  privado — nunca `0.0.0.0`.
+- Scrape exige header `X-Cutover-Scrape-Token` == `${CUTOVER_CADDY_SCRAPE_TOKEN}`.
+- Aplicar sempre numa cópia revisada do Caddyfile, nunca no arquivo em
+  uso. **O Caddy real nunca foi tocado nesta sessão.**
+
+### 8. Gatilhos de publicação (mapa de workflows)
+
+Confirmado por leitura dos workflows do GitHub nesta sessão:
+
+| Gatilho | Evento | Efeito |
+|---|---|---|
+| `publish-image.yml` em PR | `pull_request` | Builda as 3 imagens, **não publica** (`if: github.event_name != 'pull_request'` no step de push) |
+| `publish-image.yml` em push | `push` (branch `main` ou tag `v*`) | **Publica** as imagens no GHCR |
+| `promover-stable` | `push` + `ref_type == 'tag'` + tag `v*` | **Promove** o canal `stable` |
+| `release.yml` — abrir PR de release | `workflow_dispatch` | Abre o PR de release, não publica nada |
+| `release.yml` — `cortar-tag` | `push` (quando o PR de release é mergeado em `main`) | Cria a tag `vX.Y.Z`, que dispara a publicação acima |
+
+**Nenhum desses gatilhos foi acionado nesta sessão.** Merge, tag,
+publicação e promoção de `stable` continuam inteiramente sob controle
+humano.
+
+### 9. Comandos de publicação e ativação (preparados, não executados)
+
+Procedimento completo passo a passo na seção 10 abaixo (12 passos:
+commit/imagem/serviços/variáveis/janela/shutdown/ativação/túnel/
+validação/baseline/critérios de interrupção/reversão). **Nada disso
+foi executado.**
+
+**Procedimento de calibração** (extraído do runbook principal, seção
+"Publicacao futura"): usar cadência de amostragem de 15 s, com pelo
+menos um ciclo operacional completo cobrindo pico, regime habitual e
+um evento/automação real. Piso mínimo: **60 amostras válidas e
+distintas por regime** (≈15 minutos a 15 s cada). Esse piso não é um
+limite operacional — se houver lacunas, pouco volume ou carga atípica,
+estender a observação. Reconciliar qualquer checkpoint incerto e
+manter os mesmos limites já aprovados antes de considerar a operação
+calibrada.
+
+### 10. Procedimento de rollback
+
+1. Parar o monitor: `CUTOVER_MONITOR_ENABLED=0` e recriar o `worker`
+   com a imagem anterior (ou a mesma imagem, sem a env var).
+2. Remover a porta `9188` e o segredo
+   (`CUTOVER_CADDY_SCRAPE_TOKEN`) do override do Caddy.
+3. Restaurar o Caddyfile anterior (a partir da cópia guardada antes da
+   aplicação do patch — nunca editar o patch "de volta").
+4. Confirmar TLS e rotas públicas inalteradas depois da restauração.
+5. Confirmar que `/cutover-health` e a porta `9188` não respondem mais
+   externamente.
+
+### 11. Documento de handover
+
+Este arquivo —
+[`docs/runbooks/cutover-handover-ambiente-local.md`](cutover-handover-ambiente-local.md)
+— committado e empurrado para o PR #100 em três partes
+(`16df622`, `ab66ca5`, `99327e6`), sem segredos, tokens, senhas ou
+informação de backups privados. Cobre PR, commit candidato, correções,
+CI, testes (feitos e pendentes), contrato do feed, config candidata do
+Caddy, dependências de integração, publicação, rollback, riscos e
+próxima ação — tudo nas seções numeradas 1 a 12 abaixo deste relatório.
+
+### 12. Autorizações necessárias e riscos residuais
+
+**Autorizações que a frente local/usuário precisa dar antes de
+qualquer passo adicional:**
+
+- Autorização explícita para o **merge** do PR #100 (hoje `draft`,
+  `mergeable: true`, CI verde — mas merge não foi pedido nem feito).
+- Autorização explícita de **janela operacional** para a ativação real
+  do feed de monitoramento (seção 9/10 do runbook principal).
+- Acesso à **máquina Windows/VPS** para rodar a homologação funcional
+  do worker em Docker local (seção 6 da análise detalhada abaixo) —
+  fora do alcance desta sessão cloud.
+- Confirmação de que não existe, em arquivos locais fora deste
+  repositório, nenhuma dependência de integração com a "guarda do
+  Elev Studio" citada no handover original (não encontrada no código
+  deste PR — seção 9 abaixo).
+
+**Riscos residuais** (detalhe completo na seção 11 abaixo):
+
+- Causa raiz exata da flakiness do runner do GitHub Actions com
+  Google Fonts não determinada (fica do lado do GitHub, não deste
+  repositório) — monitorar se volta a ocorrer de forma persistente.
+- Homologação funcional do worker empacotado (Docker real) ainda
+  pendente — não executável nesta sessão cloud.
+- Configuração candidata do Caddy revisada por código, mas nunca
+  testada contra tráfego real.
+- Dependência com a "guarda do Elev Studio" do handover original não
+  localizada no código deste PR.
+
+---
+
+As seções abaixo (1 a 12) são o detalhamento completo de cada ponto
+acima, preservadas como estavam ao longo da investigação.
 
 ## 1. Estado atual do PR
 
@@ -320,8 +586,8 @@ Operação definitiva (preparada para quando o usuário autorizar a
 execução real — **não executar sem autorização explícita e janela
 aprovada**):
 
-1. Commit candidato: `6cf0d2176729999c5fdff41789b4da953088b5aa` (ou o
-   HEAD atual do PR #100 após qualquer novo push — reconferir antes).
+1. Commit candidato: `99327e6960ad71384d33c66aad5df9e613d88fae` (head
+   atual do PR #100 nesta sessão — reconferir se houver novo push).
 2. Imagem/digest: apurar após merge real, via
    `gh api repos/Elevstudio-Dev/ElevCRM/actions/runs/{id}` do run de
    `publish-image.yml` disparado pelo push/tag correspondente — não
@@ -386,7 +652,8 @@ aprovada**):
 ## 12. Próxima ação exata
 
 1. **Já confirmado nesta sessão**: CI 100% verde no head atual do PR
-   #100 (`ab66ca5`). Reconferir só se houver push novo:
+   #100 (`99327e6`), inclusive numa rodada final sem precisar de
+   nenhum rerun. Reconferir só se houver push novo:
    `gh api repos/Elevstudio-Dev/ElevCRM/pulls/100 --jq .head.sha` e
    depois `gh api repos/Elevstudio-Dev/ElevCRM/commits/<sha>/check-runs`.
 2. Se o build do Next (Docker ou fora) voltar a falhar no mesmo ponto
