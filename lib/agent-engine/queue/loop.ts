@@ -82,6 +82,7 @@ export async function rodarLoopDaFila<J>(deps: DepsDoLoopDaFila<J>): Promise<voi
       }
     }
 
+    if (deps.deveParar()) break;
     let claimados: J[] = [];
     if (faltaMs !== null && faltaMs <= 0) {
       try {

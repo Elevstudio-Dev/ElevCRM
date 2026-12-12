@@ -40,6 +40,7 @@
  * já escreve para a marca ("resolvedor NUNCA lança"), aplicada onde também vale:
  * o laço se desliga sozinho, avisa, e o resto do worker sobe.
  */
+import { setTimeout as delay } from 'node:timers/promises';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import type { Logger } from '@/lib/agent-engine/obs/logger';
@@ -101,20 +102,6 @@ export function proximaEspera(resumo: DrainSummary, knobs: EventLogDrainKnobs): 
   return feitos > 0 ? knobs.intervalMs : knobs.idleIntervalMs;
 }
 
-function esperar(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise<void>((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    signal.addEventListener(
-      'abort',
-      () => {
-        clearTimeout(timer);
-        resolve();
-      },
-      { once: true },
-    );
-  });
-}
-
 export async function runEventLogDrainLoop(
   knobs: EventLogDrainKnobs,
   log: Logger,
@@ -139,6 +126,10 @@ export async function runEventLogDrainLoop(
         error: (err instanceof Error ? err.message : String(err)).slice(0, 300),
       });
     }
-    await esperar(espera, signal);
+    try {
+      await delay(espera, undefined, { signal });
+    } catch (err) {
+      if (!(err instanceof Error && err.name === 'AbortError' && signal.aborted)) throw err;
+    }
   }
 }

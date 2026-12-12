@@ -1,0 +1,21 @@
+diff --git a/Caddyfile b/Caddyfile
+--- a/Caddyfile
++++ b/Caddyfile
+@@ -6,1 +6,4 @@
++	metrics {
++		per_host
++	}
+ }
+@@ -45,1 +48,12 @@
+ }
++
++http://:9188 {
++	@scrape {
++		path /metrics
++		header X-Cutover-Scrape-Token {$CUTOVER_CADDY_SCRAPE_TOKEN}
++	}
++	route {
++		metrics @scrape
++		respond 404
++	}
++}

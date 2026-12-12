@@ -14,10 +14,13 @@
  * o PDF e ele abriu" passaria com o texto errado dentro.
  */
 import { describe, expect, it } from "vitest";
+import * as pdf from "@react-pdf/renderer";
 import type { ReactElement, ReactNode } from "react";
 
 import type { ExportPayload } from "@/lib/lgpd/export-collector";
-import { LgpdExportPdf } from "@/lib/lgpd/pdf-renderer";
+import { LgpdExportPdf as buildDocument } from "@/lib/lgpd/pdf-renderer";
+
+const LgpdExportPdf = (props: Parameters<typeof buildDocument>[0]) => buildDocument(props, pdf);
 
 /** Todo texto da árvore, achatado — inclusive o que está dentro de `fixed`. */
 function textos(no: ReactNode): string[] {
